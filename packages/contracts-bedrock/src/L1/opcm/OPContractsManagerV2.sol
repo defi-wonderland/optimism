@@ -93,6 +93,9 @@ contract OPContractsManagerV2 is ISemver, OPContractsManagerUtilsCaller {
         uint32 basefeeScalar;
         uint32 blobBasefeeScalar;
         uint64 gasLimit;
+        // Ceiling for gasLimit, stored per chain on the SystemConfig. Only the L1PAO setter
+        // changes it after deployment.
+        uint64 maximumGasLimit;
         uint256 l2ChainId;
         IResourceMetering.ResourceConfig resourceConfig;
         // Dispute game configuration.
@@ -187,9 +190,9 @@ contract OPContractsManagerV2 is ISemver, OPContractsManagerUtilsCaller {
     ///         - Major bump: New required sequential upgrade
     ///         - Minor bump: Replacement OPCM for same upgrade
     ///         - Patch bump: Development changes (expected for normal dev work)
-    /// @custom:semver 11.0.2
+    /// @custom:semver 11.0.3
     function version() public pure returns (string memory) {
-        return "11.0.2";
+        return "11.0.3";
     }
 
     /// @param _standardValidator The standard validator for this OPCM release.
@@ -654,6 +657,20 @@ contract OPContractsManagerV2 is ISemver, OPContractsManagerUtilsCaller {
                 ),
                 (uint64)
             ),
+            // NOTE: Read before the SystemConfig implementation is swapped, like the delays below.
+            // On a chain whose SystemConfig predates the per-chain ceiling this returns the old
+            // hardcoded constant from the same selector, which is then carried forward into
+            // storage. The key is deliberately not allow-listed in _isPermittedInstruction, so an
+            // upgrade always keeps the live value, which only the L1PAO setter can change.
+            maximumGasLimit: abi.decode(
+                _loadBytes(
+                    address(_chainContracts.systemConfig),
+                    _chainContracts.systemConfig.maximumGasLimit.selector,
+                    "overrides.cfg.maximumGasLimit",
+                    _upgradeInput.extraInstructions
+                ),
+                (uint64)
+            ),
             l2ChainId: abi.decode(
                 _loadBytes(
                     address(_chainContracts.systemConfig),
@@ -947,6 +964,7 @@ contract OPContractsManagerV2 is ISemver, OPContractsManagerUtilsCaller {
                     blobbasefeeScalar: _cfg.blobBasefeeScalar,
                     batcherHash: bytes32(uint256(uint160(_cfg.batcher))),
                     gasLimit: _cfg.gasLimit,
+                    maximumGasLimit: _cfg.maximumGasLimit,
                     unsafeBlockSigner: _cfg.unsafeBlockSigner,
                     resourceConfig: _cfg.resourceConfig,
                     addrs: ISystemConfig.Addresses({

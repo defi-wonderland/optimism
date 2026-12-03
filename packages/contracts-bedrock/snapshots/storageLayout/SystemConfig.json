@@ -152,5 +152,12 @@
     "offset": 0,
     "slot": "110",
     "type": "mapping(uint256 => mapping(enum SystemConfig.UpdateType => bytes))"
+  },
+  {
+    "bytes": "8",
+    "label": "maximumGasLimit",
+    "offset": 0,
+    "slot": "111",
+    "type": "uint64"
   }
 ]

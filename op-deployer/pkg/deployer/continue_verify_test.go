@@ -167,6 +167,7 @@ func newContinuationVerificationFixtureWithMode(
 		Opcm:                         common.Address{0xb1},
 		SaltMixer:                    "",
 		GasLimit:                     30_000_000,
+		MaximumGasLimit:              standard.MaximumGasLimit,
 		DisputeGameType:              uint32(gameType),
 		DisputeAbsolutePrestate:      selectedPrestate,
 		CannonAbsolutePrestate:       common.Hash{},
@@ -383,6 +384,7 @@ func (f *continuationVerificationFixture) seed(t *testing.T, gameType opcm.GameT
 		f.dci.UnsafeBlockSigner,
 	)
 	f.backend.set(t, f.expected.SystemConfigProxy, continuationGasLimitMethod, nil, f.dci.GasLimit)
+	f.backend.set(t, f.expected.SystemConfigProxy, continuationMaximumGasLimitMethod, nil, f.dci.MaximumGasLimit)
 	f.backend.set(t, f.expected.SystemConfigProxy, continuationL2ChainIDMethod, nil, f.dci.L2ChainId)
 	f.backend.set(
 		t,
@@ -916,6 +918,13 @@ func TestVerifyContinuationDeploymentFailures(t *testing.T) {
 			wantErr: "SystemConfig gas limit",
 			mutate: func(t *testing.T, f *continuationVerificationFixture) {
 				f.backend.set(t, f.expected.SystemConfigProxy, continuationGasLimitMethod, nil, f.dci.GasLimit+1)
+			},
+		},
+		{
+			name:    "SystemConfig maximum gas limit",
+			wantErr: "SystemConfig maximum gas limit",
+			mutate: func(t *testing.T, f *continuationVerificationFixture) {
+				f.backend.set(t, f.expected.SystemConfigProxy, continuationMaximumGasLimitMethod, nil, f.dci.MaximumGasLimit+1)
 			},
 		},
 		{

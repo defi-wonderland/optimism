@@ -82,7 +82,7 @@ The sections are:
 
 | Location | Chain | Kind | Risk |
 |---|---|---|---|
-| `SystemConfig` gas limit bounds (`MAX_GAS_LIMIT`, `minimumGasLimit`) (`packages/contracts-bedrock/src/L1/SystemConfig.sol`) | L2 | Limit bound | The maximum is 500M. The minimum is `maxResourceLimit + systemTxMaxGas`. A repricing changes how much work these limits allow. |
+| `SystemConfig` gas limit bounds (`maximumGasLimit`, `minimumGasLimit`) (`packages/contracts-bedrock/src/L1/SystemConfig.sol`) | L2 | Limit bound | The maximum is per chain, stored in `SystemConfig` and set by the L1 ProxyAdmin owner. It is 500M on standard chains. The minimum is `maxResourceLimit + systemTxMaxGas`. A repricing changes how much work these limits allow. |
 | `GasPriceOracle` L1 fee functions (`packages/contracts-bedrock/src/L2/GasPriceOracle.sol`) | L1 | Copied schedule | The functions use 4 and 16 gas for each calldata byte, a 68-byte signature allowance, and `* 16` in the Ecotone and Fjord formulas. A change to L1 calldata pricing makes them disagree with the real L1 cost. They must also match the client formulas in `op-core/fees` and `op-revm`. |
 | `GasPriceOracle.getOperatorFee` (`packages/contracts-bedrock/src/L2/GasPriceOracle.sol`) | L2 | Gas-scaled formula | The operator fee scales with gas used. |
 | `DataAvailabilityChallenge` resolution cost (`fixedResolutionCost`, `variableResolutionCost`) (`packages/contracts-bedrock/src/L1/DataAvailabilityChallenge.sol`) | L1 | Copied schedule | The values come from measured gas. They set the refund and the burn of bonds. |
@@ -165,7 +165,7 @@ op-node and kona must agree on each item in this section.
 |---|---|---|---|
 | `deployGasLimit` for each predeploy (`packages/contracts-bedrock/src/libraries/Predeploys.sol`) | L2 | Fixed gas | These limits go into the NUT bundles. If deployment costs increase, the upgrade deposits can run out of gas. |
 | `OPContractsManagerUtils` try/catch reads (`packages/contracts-bedrock/src/L1/opcm/OPContractsManagerUtils.sol`) | L1 | Introspection | An out-of-gas failure in the try call makes the catch use a default value. |
-| `OPContractsManagerStandardValidator` checks (`packages/contracts-bedrock/src/L1/OPContractsManagerStandardValidator.sol`) | L1 | Limit bound | It requires `gasLimit <= 500M` and `systemTxMaxGas == 1_000_000`. |
+| `OPContractsManagerStandardValidator` checks (`packages/contracts-bedrock/src/L1/OPContractsManagerStandardValidator.sol`) | L1 | Limit bound | It requires `gasLimit <= 500M`, `maximumGasLimit <= 500M` and `systemTxMaxGas == 1_000_000`. |
 | `Constants.DEFAULT_RESOURCE_CONFIG` (`packages/contracts-bedrock/src/libraries/Constants.sol`) | L2 | Fixed gas | `systemTxMaxGas` is 1,000,000. The L1Block system transaction must fit in this gas. |
 | `GenerateNUTBundle` limits (`packages/contracts-bedrock/scripts/upgrade/GenerateNUTBundle.s.sol`) | L2 | Limit bound | Each gas limit must be between the EIP-7623 floor and the 2^24 cap. |
 | `UpgradeUtils` gas values (`packages/contracts-bedrock/scripts/libraries/UpgradeUtils.sol`) | L2 | Copied schedule | It has fixed limits of 8.9M and 4M. It also computes intrinsic gas and the floor with copies of the geth formulas and a 1.5x margin. |

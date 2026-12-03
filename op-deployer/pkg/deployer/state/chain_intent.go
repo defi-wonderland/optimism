@@ -11,6 +11,7 @@ import (
 	"github.com/ethereum-optimism/optimism/cannon/mipsevm/versions"
 	"github.com/ethereum-optimism/optimism/op-chain-ops/addresses"
 	"github.com/ethereum-optimism/optimism/op-chain-ops/genesis"
+	"github.com/ethereum-optimism/optimism/op-deployer/pkg/deployer/standard"
 )
 
 type VMType string
@@ -80,25 +81,28 @@ type CustomGasToken struct {
 }
 
 type ChainIntent struct {
-	ID                         common.Hash               `json:"id" toml:"id"`
-	BaseFeeVaultRecipient      common.Address            `json:"baseFeeVaultRecipient" toml:"baseFeeVaultRecipient"`
-	L1FeeVaultRecipient        common.Address            `json:"l1FeeVaultRecipient" toml:"l1FeeVaultRecipient"`
-	SequencerFeeVaultRecipient common.Address            `json:"sequencerFeeVaultRecipient" toml:"sequencerFeeVaultRecipient"`
-	OperatorFeeVaultRecipient  common.Address            `json:"operatorFeeVaultRecipient" toml:"operatorFeeVaultRecipient"`
-	Eip1559DenominatorCanyon   uint64                    `json:"eip1559DenominatorCanyon" toml:"eip1559DenominatorCanyon"`
-	Eip1559Denominator         uint64                    `json:"eip1559Denominator" toml:"eip1559Denominator"`
-	Eip1559Elasticity          uint64                    `json:"eip1559Elasticity" toml:"eip1559Elasticity"`
-	GasLimit                   uint64                    `json:"gasLimit" toml:"gasLimit"`
-	Roles                      ChainRoles                `json:"roles" toml:"roles"`
-	DeployOverrides            map[string]any            `json:"deployOverrides" toml:"deployOverrides"`
-	DangerousAltDAConfig       genesis.AltDADeployConfig `json:"dangerousAltDAConfig,omitempty" toml:"dangerousAltDAConfig,omitempty"`
-	AdditionalDisputeGames     []AdditionalDisputeGame   `json:"dangerousAdditionalDisputeGames" toml:"dangerousAdditionalDisputeGames,omitempty"`
-	OperatorFeeScalar          uint32                    `json:"operatorFeeScalar,omitempty" toml:"operatorFeeScalar,omitempty"`
-	OperatorFeeConstant        uint64                    `json:"operatorFeeConstant,omitempty" toml:"operatorFeeConstant,omitempty"`
-	L1StartBlockHash           *common.Hash              `json:"l1StartBlockHash,omitempty" toml:"l1StartBlockHash,omitempty"`
-	MinBaseFee                 uint64                    `json:"minBaseFee,omitempty" toml:"minBaseFee,omitempty"`
-	DAFootprintGasScalar       uint16                    `json:"daFootprintGasScalar,omitempty" toml:"daFootprintGasScalar,omitempty"`
-	CustomGasToken             CustomGasToken            `json:"customGasToken" toml:"customGasToken"`
+	ID                         common.Hash    `json:"id" toml:"id"`
+	BaseFeeVaultRecipient      common.Address `json:"baseFeeVaultRecipient" toml:"baseFeeVaultRecipient"`
+	L1FeeVaultRecipient        common.Address `json:"l1FeeVaultRecipient" toml:"l1FeeVaultRecipient"`
+	SequencerFeeVaultRecipient common.Address `json:"sequencerFeeVaultRecipient" toml:"sequencerFeeVaultRecipient"`
+	OperatorFeeVaultRecipient  common.Address `json:"operatorFeeVaultRecipient" toml:"operatorFeeVaultRecipient"`
+	Eip1559DenominatorCanyon   uint64         `json:"eip1559DenominatorCanyon" toml:"eip1559DenominatorCanyon"`
+	Eip1559Denominator         uint64         `json:"eip1559Denominator" toml:"eip1559Denominator"`
+	Eip1559Elasticity          uint64         `json:"eip1559Elasticity" toml:"eip1559Elasticity"`
+	GasLimit                   uint64         `json:"gasLimit" toml:"gasLimit"`
+	// MaximumGasLimit is the SystemConfig ceiling for GasLimit. Unset or zero means the standard
+	// ceiling. After deployment only the L1 ProxyAdmin owner can change it.
+	MaximumGasLimit        uint64                    `json:"maximumGasLimit,omitempty" toml:"maximumGasLimit,omitempty"`
+	Roles                  ChainRoles                `json:"roles" toml:"roles"`
+	DeployOverrides        map[string]any            `json:"deployOverrides" toml:"deployOverrides"`
+	DangerousAltDAConfig   genesis.AltDADeployConfig `json:"dangerousAltDAConfig,omitempty" toml:"dangerousAltDAConfig,omitempty"`
+	AdditionalDisputeGames []AdditionalDisputeGame   `json:"dangerousAdditionalDisputeGames" toml:"dangerousAdditionalDisputeGames,omitempty"`
+	OperatorFeeScalar      uint32                    `json:"operatorFeeScalar,omitempty" toml:"operatorFeeScalar,omitempty"`
+	OperatorFeeConstant    uint64                    `json:"operatorFeeConstant,omitempty" toml:"operatorFeeConstant,omitempty"`
+	L1StartBlockHash       *common.Hash              `json:"l1StartBlockHash,omitempty" toml:"l1StartBlockHash,omitempty"`
+	MinBaseFee             uint64                    `json:"minBaseFee,omitempty" toml:"minBaseFee,omitempty"`
+	DAFootprintGasScalar   uint16                    `json:"daFootprintGasScalar,omitempty" toml:"daFootprintGasScalar,omitempty"`
+	CustomGasToken         CustomGasToken            `json:"customGasToken" toml:"customGasToken"`
 	// BridgeHook is the IBridgeHook the portal screens deposits and withdrawals through.
 	// Unset or zero means no hook. A pointer, because omitempty never omits a zero common.Address.
 	BridgeHook *common.Address `json:"bridgeHook,omitempty" toml:"bridgeHook,omitempty"`
@@ -142,6 +146,11 @@ func (c *ChainIntent) Check() error {
 
 	if c.GasLimit == 0 {
 		return fmt.Errorf("%w: chainId=%s", ErrGasLimitZeroValue, c.ID)
+	}
+
+	// Mirrors the SystemConfig initializer check, so the user gets a readable error.
+	if ceiling := c.GetMaximumGasLimit(); c.GasLimit > ceiling {
+		return fmt.Errorf("%w: gasLimit %d is above maximumGasLimit %d, chainId=%s", ErrIncompatibleValue, c.GasLimit, ceiling, c.ID)
 	}
 
 	if c.BaseFeeVaultRecipient == emptyAddress ||
@@ -245,6 +254,14 @@ func (c *ChainIntent) GetLiquidityControllerOwner() common.Address {
 		return c.CustomGasToken.LiquidityControllerOwner
 	}
 	return c.Roles.L2ProxyAdminOwner
+}
+
+// GetMaximumGasLimit returns the configured gas limit ceiling, or the standard one when unset.
+func (c *ChainIntent) GetMaximumGasLimit() uint64 {
+	if c.MaximumGasLimit == 0 {
+		return standard.MaximumGasLimit
+	}
+	return c.MaximumGasLimit
 }
 
 // GetBridgeHook returns the configured bridge hook, or the zero address when none is set.
