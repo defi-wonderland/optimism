@@ -504,7 +504,8 @@ contract OPContractsManagerStandardValidator_SystemConfig_Test is OPContractsMan
     ///         SystemConfig gas limit is invalid.
     function test_validate_systemConfigInvalidGasLimit_succeeds() public {
         vm.mockCall(address(systemConfig), abi.encodeCall(ISystemConfig.gasLimit, ()), abi.encode(uint64(500_000_001)));
-        assertEq("SYSCON-20", _validate(true));
+        // The live ceiling is 500M, so a gas limit above it also breaks the ceiling check.
+        assertEq("SYSCON-20,SYSCON-160", _validate(true));
     }
 
     /// @notice Tests that the validate function successfully returns the right error when the
@@ -1916,6 +1917,38 @@ contract OPContractsManagerStandardValidator_SuperModeCoreValidation_Test is
     function test_validate_systemConfigInvalidL2ChainId_succeeds() public {
         vm.mockCall(address(systemConfig), abi.encodeCall(ISystemConfig.l2ChainId, ()), abi.encode(l2ChainId + 1));
         assertEq("SYSCON-140", _validate(true));
+    }
+
+    /// @notice Tests that a gas limit above the standard 500M is flagged, and that it also breaks
+    ///         the check that the ceiling is at least the gas limit.
+    function test_validate_systemConfigInvalidGasLimit_succeeds() public {
+        vm.mockCall(address(systemConfig), abi.encodeCall(ISystemConfig.gasLimit, ()), abi.encode(uint64(500_000_001)));
+        assertEq("SYSCON-20,SYSCON-160", _validate(true));
+    }
+
+    /// @notice Tests that the validate function successfully returns the right error when the
+    ///         SystemConfig gas limit ceiling is above the standard 500M.
+    function test_validate_systemConfigInvalidMaximumGasLimit_succeeds() public {
+        vm.mockCall(
+            address(systemConfig), abi.encodeCall(ISystemConfig.maximumGasLimit, ()), abi.encode(uint64(500_000_001))
+        );
+        assertEq("SYSCON-150", _validate(true));
+    }
+
+    /// @notice Tests that the validate function successfully returns the right error when the
+    ///         SystemConfig gas limit ceiling is below the gas limit, e.g. a proxy moved to the
+    ///         new implementation without being reinitialized.
+    function test_validate_systemConfigMaximumGasLimitBelowGasLimit_succeeds() public {
+        vm.mockCall(address(systemConfig), abi.encodeCall(ISystemConfig.maximumGasLimit, ()), abi.encode(uint64(0)));
+        assertEq("SYSCON-160", _validate(true));
+    }
+
+    /// @notice Tests that a gas limit ceiling below the standard 500M is still standard.
+    function test_validate_systemConfigLowerMaximumGasLimit_succeeds() public {
+        vm.mockCall(
+            address(systemConfig), abi.encodeCall(ISystemConfig.maximumGasLimit, ()), abi.encode(uint64(100_000_000))
+        );
+        assertEq("", _validate(true));
     }
 
     /// @notice Tests that the validate function returns SPDG-ANCHORP-70 and SCKDG-ANCHORP-70 when

@@ -11,6 +11,7 @@ import (
 
 	altda "github.com/ethereum-optimism/optimism/op-alt-da"
 	"github.com/ethereum-optimism/optimism/op-chain-ops/genesis"
+	"github.com/ethereum-optimism/optimism/op-deployer/pkg/deployer/standard"
 	"github.com/ethereum-optimism/optimism/op-service/jsonutil"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/common/hexutil"
@@ -37,6 +38,36 @@ func validBaseChainIntent() *ChainIntent {
 		L1FeeVaultRecipient:        common.HexToAddress("0x09"),
 		SequencerFeeVaultRecipient: common.HexToAddress("0x0A"),
 		OperatorFeeVaultRecipient:  common.HexToAddress("0x0B"),
+	}
+}
+
+func TestChainIntentCheck_MaximumGasLimit(t *testing.T) {
+	tests := []struct {
+		name            string
+		gasLimit        uint64
+		maximumGasLimit uint64
+		wantCeiling     uint64
+		expectErr       error
+	}{
+		{name: "unset uses the standard ceiling", gasLimit: 30_000_000, maximumGasLimit: 0, wantCeiling: standard.MaximumGasLimit},
+		{name: "custom ceiling above the standard", gasLimit: 600_000_000, maximumGasLimit: 1_000_000_000, wantCeiling: 1_000_000_000},
+		{name: "ceiling equal to the gas limit", gasLimit: 30_000_000, maximumGasLimit: 30_000_000, wantCeiling: 30_000_000},
+		{name: "gas limit above the standard ceiling fails", gasLimit: standard.MaximumGasLimit + 1, maximumGasLimit: 0, expectErr: ErrIncompatibleValue},
+		{name: "gas limit above a custom ceiling fails", gasLimit: 30_000_000, maximumGasLimit: 30_000_000 - 1, expectErr: ErrIncompatibleValue},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			c := validBaseChainIntent()
+			c.GasLimit = tt.gasLimit
+			c.MaximumGasLimit = tt.maximumGasLimit
+			err := c.Check()
+			if tt.expectErr != nil {
+				require.ErrorIs(t, err, tt.expectErr)
+				return
+			}
+			require.NoError(t, err)
+			require.Equal(t, tt.wantCeiling, c.GetMaximumGasLimit())
+		})
 	}
 }
 

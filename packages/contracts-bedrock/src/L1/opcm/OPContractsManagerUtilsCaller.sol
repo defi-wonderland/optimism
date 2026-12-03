@@ -31,6 +31,7 @@ abstract contract OPContractsManagerUtilsCaller {
         uint32 blobbasefeeScalar;
         bytes32 batcherHash;
         uint64 gasLimit;
+        uint64 maximumGasLimit;
         address unsafeBlockSigner;
         IResourceMetering.ResourceConfig resourceConfig;
         ISystemConfig.Addresses addrs;
@@ -58,6 +59,7 @@ abstract contract OPContractsManagerUtilsCaller {
                 _args.blobbasefeeScalar,
                 _args.batcherHash,
                 _args.gasLimit,
+                _args.maximumGasLimit,
                 _args.unsafeBlockSigner,
                 _args.resourceConfig,
                 _args.addrs,

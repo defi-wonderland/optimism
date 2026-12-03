@@ -43,6 +43,7 @@ contract SystemConfig_GasLimitBoundaries_Invariant is Test {
                     1000000, // scalar
                     bytes32(hex"abcd"), // batcher hash
                     30_000_000, // gas limit
+                    500_000_000, // maximum gas limit
                     address(1), // unsafe block signer
                     Constants.DEFAULT_RESOURCE_CONFIG(),
                     ISystemConfig.Addresses({ // _addrs

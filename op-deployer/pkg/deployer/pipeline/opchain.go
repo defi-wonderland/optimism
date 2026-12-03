@@ -476,6 +476,7 @@ func BuildDeployOPChainInput(
 		Opcm:                            opcmAddr,
 		SaltMixer:                       saltMixer,
 		GasLimit:                        gasLimit,
+		MaximumGasLimit:                 chain.GetMaximumGasLimit(),
 		DisputeGameType:                 proofParams.DisputeGameType,
 		DisputeAbsolutePrestate:         proofParams.DisputeAbsolutePrestate,
 		StartingAnchorRoot:              startingAnchorRoot,

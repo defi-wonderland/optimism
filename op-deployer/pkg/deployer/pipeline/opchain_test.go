@@ -49,8 +49,9 @@ func Test_makeDCI_OpcmAddress(t *testing.T) {
 			Proposer:          common.HexToAddress("0xEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE"),
 			Challenger:        common.HexToAddress("0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF"),
 		},
-		GasLimit:   60_000_000,
-		BridgeHook: &bridgeHook,
+		GasLimit:        60_000_000,
+		MaximumGasLimit: 1_000_000_000,
+		BridgeHook:      &bridgeHook,
 	}
 
 	tests := []struct {
@@ -124,6 +125,7 @@ func Test_makeDCI_OpcmAddress(t *testing.T) {
 			require.Equal(t, opcm.DefaultStartingAnchorRoot.Root, got.StartingAnchorRoot.Root)
 			require.Equal(t, common.Big0, got.StartingAnchorRoot.L2SequenceNumber)
 			require.Equal(t, bridgeHook, got.BridgeHook)
+			require.Equal(t, uint64(1_000_000_000), got.MaximumGasLimit)
 		})
 	}
 }
@@ -1223,6 +1225,7 @@ func TestDeployOPChain_WithForge(t *testing.T) {
 		Opcm:                            st.ImplementationsDeployment.OpcmV2Impl,
 		SaltMixer:                       "starting-anchor-root-regression",
 		GasLimit:                        60_000_000,
+		MaximumGasLimit:                 standard.MaximumGasLimit,
 		DisputeGameType:                 standard.DisputeGameType,
 		DisputeAbsolutePrestate:         standard.DisputeAbsolutePrestate,
 		StartingAnchorRoot:              startingAnchorRoot,

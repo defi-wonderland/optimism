@@ -18,7 +18,8 @@ import {
     SuperPermissionedDisputeGameImpls,
     SuperPermissionedDisputeGameValidationArgs,
     EXPECTED_ZK_MAX_CHALLENGE_DURATION,
-    EXPECTED_ZK_MAX_PROVE_DURATION
+    EXPECTED_ZK_MAX_PROVE_DURATION,
+    EXPECTED_MAX_GAS_LIMIT
 } from "src/L1/opcm/StandardValidatorUtils.sol";
 
 // Interfaces
@@ -48,8 +49,8 @@ import { IBigStepper } from "interfaces/dispute/IBigStepper.sol";
 /// after an upgrade. It expects the chain to already run this release's contracts.
 contract OPContractsManagerStandardValidator is ISemver {
     /// @notice The semantic version of the OPContractsManagerStandardValidator contract.
-    /// @custom:semver 6.1.0
-    string public constant version = "6.1.0";
+    /// @custom:semver 6.2.0
+    string public constant version = "6.2.0";
 
     /// @notice The SuperchainConfig contract.
     ISuperchainConfig public superchainConfig;
@@ -289,7 +290,8 @@ contract OPContractsManagerStandardValidator is ISemver {
         _errors = internalRequire(
             LibString.eq(getVersion(address(_sysCfg)), getVersion(systemConfigImpl)), "SYSCON-10", _errors
         );
-        _errors = internalRequire(_sysCfg.gasLimit() <= uint64(500_000_000), "SYSCON-20", _errors);
+        uint64 gasLimit = _sysCfg.gasLimit();
+        _errors = internalRequire(gasLimit <= EXPECTED_MAX_GAS_LIMIT, "SYSCON-20", _errors);
         _errors = internalRequire(_sysCfg.scalar() != 0, "SYSCON-30", _errors);
         _errors =
             internalRequire(getProxyImplementation(_admin, address(_sysCfg)) == systemConfigImpl, "SYSCON-40", _errors);
@@ -305,6 +307,12 @@ contract OPContractsManagerStandardValidator is ISemver {
         _errors = internalRequire(_sysCfg.operatorFeeConstant() == 0, "SYSCON-120", _errors);
         _errors = internalRequire(_sysCfg.superchainConfig() == superchainConfig, "SYSCON-130", _errors);
         _errors = internalRequire(_sysCfg.l2ChainId() == _l2ChainID, "SYSCON-140", _errors);
+        // The ceiling is per chain. A standard chain may not raise it above the standard ceiling,
+        // and it must not be below the gas limit, which a proxy moved to this implementation
+        // without being reinitialized would show as a zero ceiling.
+        uint64 maximumGasLimit = _sysCfg.maximumGasLimit();
+        _errors = internalRequire(maximumGasLimit <= EXPECTED_MAX_GAS_LIMIT, "SYSCON-150", _errors);
+        _errors = internalRequire(maximumGasLimit >= gasLimit, "SYSCON-160", _errors);
         return _errors;
     }
 

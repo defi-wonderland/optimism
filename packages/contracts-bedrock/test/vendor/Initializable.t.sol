@@ -208,6 +208,7 @@ contract Initializer_Test is CommonTest {
                         0,
                         bytes32(0),
                         1,
+                        500_000_000,
                         address(0),
                         IResourceMetering.ResourceConfig({
                             maxResourceLimit: 1,
@@ -245,6 +246,7 @@ contract Initializer_Test is CommonTest {
                         0,
                         bytes32(0),
                         1,
+                        500_000_000,
                         address(0),
                         IResourceMetering.ResourceConfig({
                             maxResourceLimit: 1,

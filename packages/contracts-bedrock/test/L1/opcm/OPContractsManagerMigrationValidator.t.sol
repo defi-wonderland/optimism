@@ -179,6 +179,7 @@ abstract contract OPContractsManagerMigrationValidator_TestInit is CommonTest {
             basefeeScalar: 1368,
             blobBasefeeScalar: 801949,
             gasLimit: 60_000_000,
+            maximumGasLimit: 500_000_000,
             l2ChainId: _l2ChainId,
             resourceConfig: IResourceMetering.ResourceConfig({
                 maxResourceLimit: 20_000_000,

@@ -29,12 +29,14 @@ interface ISystemConfig is IProxyAdminOwnedBase {
 
     error ReinitializableBase_ZeroInitVersion();
     error SystemConfig_InvalidFeatureState();
+    error SystemConfig_InvalidMaximumGasLimit();
 
     event ConfigUpdate(uint256 indexed version, UpdateType indexed updateType, bytes data);
     event FeatureSet(bytes32 indexed feature, bool indexed enabled);
     event PrivateConfigUpdate(
         uint256 indexed version, uint256 indexed chainId, UpdateType indexed updateType, bytes data
     );
+    event MaximumGasLimitSet(uint64 maximumGasLimit);
     event Initialized(uint8 version);
     event OwnershipTransferred(address indexed previousOwner, address indexed newOwner);
 
@@ -62,6 +64,7 @@ interface ISystemConfig is IProxyAdminOwnedBase {
         uint32 _blobbasefeeScalar,
         bytes32 _batcherHash,
         uint64 _gasLimit,
+        uint64 _maximumGasLimit,
         address _unsafeBlockSigner,
         IResourceMetering.ResourceConfig memory _config,
         Addresses memory _addresses,
@@ -74,7 +77,7 @@ interface ISystemConfig is IProxyAdminOwnedBase {
     function l1ERC721Bridge() external view returns (address addr_);
     function l1StandardBridge() external view returns (address addr_);
     function l2ChainId() external view returns (uint256);
-    function maximumGasLimit() external pure returns (uint64);
+    function maximumGasLimit() external view returns (uint64);
     function minimumGasLimit() external view returns (uint64);
     function operatorFeeConstant() external view returns (uint64);
     function operatorFeeScalar() external view returns (uint32);
@@ -94,6 +97,7 @@ interface ISystemConfig is IProxyAdminOwnedBase {
     function setBatcherHash(bytes32 _batcherHash) external;
     function setGasConfigEcotone(uint32 _basefeeScalar, uint32 _blobbasefeeScalar) external;
     function setGasLimit(uint64 _gasLimit) external;
+    function setMaximumGasLimit(uint64 _maximumGasLimit) external;
     function setOperatorFeeScalars(uint32 _operatorFeeScalar, uint64 _operatorFeeConstant) external;
     function setUnsafeBlockSigner(address _unsafeBlockSigner) external;
     function setEIP1559Params(uint32 _denominator, uint32 _elasticity) external;
