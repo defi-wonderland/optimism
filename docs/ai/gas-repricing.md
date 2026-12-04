@@ -82,7 +82,7 @@ The sections are:
 
 | Location | Chain | Kind | Risk |
 |---|---|---|---|
-| `SystemConfig` gas limit bounds (`maximumGasLimit`, `minimumGasLimit`) (`packages/contracts-bedrock/src/L1/SystemConfig.sol`) | L2 | Limit bound | The maximum is per chain, stored in `SystemConfig` and set by the L1 ProxyAdmin owner. It is 500M on standard chains. The minimum is `maxResourceLimit + systemTxMaxGas`. A repricing changes how much work these limits allow. |
+| `SystemConfig` gas limit bounds (`maximumGasLimit`, `minimumGasLimit`) (`packages/contracts-bedrock/src/L1/SystemConfig.sol`) | L2 | Limit bound | The maximum is per chain, stored in `SystemConfig` and set by the L1 ProxyAdmin owner. It is at most 500M on standard chains, and op-deployer deploys them with exactly 500M. The minimum is `maxResourceLimit + systemTxMaxGas`. A repricing changes how much work these limits allow. |
 | `GasPriceOracle` L1 fee functions (`packages/contracts-bedrock/src/L2/GasPriceOracle.sol`) | L1 | Copied schedule | The functions use 4 and 16 gas for each calldata byte, a 68-byte signature allowance, and `* 16` in the Ecotone and Fjord formulas. A change to L1 calldata pricing makes them disagree with the real L1 cost. They must also match the client formulas in `op-core/fees` and `op-revm`. |
 | `GasPriceOracle.getOperatorFee` (`packages/contracts-bedrock/src/L2/GasPriceOracle.sol`) | L2 | Gas-scaled formula | The operator fee scales with gas used. |
 | `DataAvailabilityChallenge` resolution cost (`fixedResolutionCost`, `variableResolutionCost`) (`packages/contracts-bedrock/src/L1/DataAvailabilityChallenge.sol`) | L1 | Copied schedule | The values come from measured gas. They set the refund and the burn of bonds. |
