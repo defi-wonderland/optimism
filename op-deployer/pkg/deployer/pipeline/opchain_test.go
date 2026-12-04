@@ -1225,7 +1225,7 @@ func TestDeployOPChain_WithForge(t *testing.T) {
 		Opcm:                            st.ImplementationsDeployment.OpcmV2Impl,
 		SaltMixer:                       "starting-anchor-root-regression",
 		GasLimit:                        60_000_000,
-		MaximumGasLimit:                 standard.MaximumGasLimit,
+		MaximumGasLimit:                 1_000_000_000,
 		DisputeGameType:                 standard.DisputeGameType,
 		DisputeAbsolutePrestate:         standard.DisputeAbsolutePrestate,
 		StartingAnchorRoot:              startingAnchorRoot,
@@ -1265,6 +1265,19 @@ func TestDeployOPChain_WithForge(t *testing.T) {
 	require.NoError(t, getStartingAnchorRoot.DecodeReturns(result, &actualAnchorRoot))
 	require.Equal(t, startingAnchorRoot.Root, actualAnchorRoot.Root)
 	require.Equal(t, startingAnchorRoot.L2SequenceNumber, actualAnchorRoot.L2SequenceNumber)
+
+	// A ceiling other than the 500M default shows the value reaches SystemConfig.
+	maximumGasLimit := w3.MustNewFunc("maximumGasLimit()", "uint64")
+	callData, err = maximumGasLimit.EncodeArgs()
+	require.NoError(t, err)
+	result, err = l1Client.CallContract(ctx, ethereum.CallMsg{
+		To:   &deploymentResult.contracts.SystemConfigProxy,
+		Data: callData,
+	}, nil)
+	require.NoError(t, err)
+	var actualMaximumGasLimit uint64
+	require.NoError(t, maximumGasLimit.DecodeReturns(result, &actualMaximumGasLimit))
+	require.Equal(t, secondDCI.MaximumGasLimit, actualMaximumGasLimit)
 
 	require.NoError(t, RecordOPChainDeployment(st, deploymentResult))
 	secondChain, err := st.Chain(secondChainID)
