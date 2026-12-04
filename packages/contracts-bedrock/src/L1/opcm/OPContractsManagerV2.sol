@@ -136,6 +136,10 @@ contract OPContractsManagerV2 is ISemver, OPContractsManagerUtilsCaller {
     ///         SUPER_PERMISSIONED, SUPER_CANNON_KONA, ZK_DISPUTE_GAME.
     uint256 internal constant VALID_GAME_TYPES = 0x0000000a_00000009_00000005_00000008_00000001_00000000;
 
+    /// @notice The L2 gas limit ceiling every chain had before SystemConfig stored it per chain.
+    ///         An upgrade uses it for a SystemConfig whose stored ceiling is empty.
+    uint64 internal constant LEGACY_MAXIMUM_GAS_LIMIT = 500_000_000;
+
     /// @notice Thrown when the SuperchainConfig needs to be upgraded.
     error OPContractsManagerV2_SuperchainConfigNeedsUpgrade();
 
@@ -657,20 +661,7 @@ contract OPContractsManagerV2 is ISemver, OPContractsManagerUtilsCaller {
                 ),
                 (uint64)
             ),
-            // NOTE: Read before the SystemConfig implementation is swapped, like the delays below.
-            // On a chain whose SystemConfig predates the per-chain ceiling this returns the old
-            // hardcoded constant from the same selector, which is then carried forward into
-            // storage. The key is deliberately not allow-listed in _isPermittedInstruction, so an
-            // upgrade always keeps the live value, which only the L1PAO setter can change.
-            maximumGasLimit: abi.decode(
-                _loadBytes(
-                    address(_chainContracts.systemConfig),
-                    _chainContracts.systemConfig.maximumGasLimit.selector,
-                    "overrides.cfg.maximumGasLimit",
-                    _upgradeInput.extraInstructions
-                ),
-                (uint64)
-            ),
+            maximumGasLimit: _loadMaximumGasLimit(_chainContracts.systemConfig, _upgradeInput.extraInstructions),
             l2ChainId: abi.decode(
                 _loadBytes(
                     address(_chainContracts.systemConfig),
@@ -749,6 +740,37 @@ contract OPContractsManagerV2 is ISemver, OPContractsManagerUtilsCaller {
                 (uint256)
             )
         });
+    }
+
+    /// @notice Returns the L2 gas limit ceiling an upgrade carries forward. It is read before the
+    ///         SystemConfig implementation is swapped. On a SystemConfig that predates the
+    ///         per-chain ceiling, the same selector returns the old hardcoded 500M. The key is
+    ///         deliberately not allow-listed in _isPermittedInstruction, so an upgrade always keeps
+    ///         the live value, which only the L1PAO setter can change.
+    ///         A proxy moved to the per-chain implementation without being reinitialized returns
+    ///         zero. Carrying that forward would make the reinitialization revert, so the upgrade
+    ///         uses the ceiling the chain had before the per-chain implementation instead.
+    /// @param _systemConfig The chain's SystemConfig.
+    /// @param _extraInstructions The extra upgrade instructions for the chain.
+    /// @return The gas limit ceiling to initialize the SystemConfig with.
+    function _loadMaximumGasLimit(
+        ISystemConfig _systemConfig,
+        IOPContractsManagerUtils.ExtraInstruction[] memory _extraInstructions
+    )
+        internal
+        view
+        returns (uint64)
+    {
+        uint64 maximumGasLimit = abi.decode(
+            _loadBytes(
+                address(_systemConfig),
+                _systemConfig.maximumGasLimit.selector,
+                "overrides.cfg.maximumGasLimit",
+                _extraInstructions
+            ),
+            (uint64)
+        );
+        return maximumGasLimit == 0 ? LEGACY_MAXIMUM_GAS_LIMIT : maximumGasLimit;
     }
 
     /// @notice Returns the bridge hook override for an upgrade.

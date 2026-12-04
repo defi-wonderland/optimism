@@ -1098,6 +1098,23 @@ contract OPContractsManagerV2_Upgrade_Test is OPContractsManagerV2_Upgrade_TestI
         assertEq(systemConfig.maximumGasLimit(), custom, "custom ceiling not kept");
     }
 
+    /// @notice Tests that the upgrade succeeds on a SystemConfig that already runs the per-chain
+    ///         implementation but was never reinitialized, so its stored ceiling is empty. The
+    ///         upgrade restores the ceiling every chain had before, 500M.
+    function test_upgrade_emptyMaximumGasLimit_succeeds() public {
+        runCurrentUpgradeV2(chainPAO);
+
+        bytes32 slot = bytes32(ForgeArtifacts.getSlot("SystemConfig", "maximumGasLimit").slot);
+        vm.store(address(systemConfig), slot, bytes32(0));
+        assertEq(systemConfig.maximumGasLimit(), 0, "ceiling not cleared");
+        uint64 gasLimitBefore = systemConfig.gasLimit();
+
+        runCurrentUpgradeV2(chainPAO);
+
+        assertEq(systemConfig.maximumGasLimit(), 500_000_000, "legacy ceiling not restored");
+        assertEq(systemConfig.gasLimit(), gasLimitBefore, "gas limit changed");
+    }
+
     /// @notice Tests that the upgrade keeps a chain's bridge hook state. This is the hook, the held
     ///         deposits and withdrawals, the deposit nonce and the published count.
     function test_upgrade_bridgeHookStateUnchanged_succeeds() public {
