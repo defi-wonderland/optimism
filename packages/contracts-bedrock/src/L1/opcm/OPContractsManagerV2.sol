@@ -93,6 +93,9 @@ contract OPContractsManagerV2 is ISemver, OPContractsManagerUtilsCaller {
         uint32 basefeeScalar;
         uint32 blobBasefeeScalar;
         uint64 gasLimit;
+        // Ceiling for gasLimit, stored per chain on the SystemConfig. Only the L1PAO setter
+        // changes it after deployment.
+        uint64 maximumGasLimit;
         uint256 l2ChainId;
         IResourceMetering.ResourceConfig resourceConfig;
         // Dispute game configuration.
@@ -132,6 +135,10 @@ contract OPContractsManagerV2 is ISemver, OPContractsManagerUtilsCaller {
     ///         game configs must be supplied: CANNON, PERMISSIONED_CANNON, CANNON_KONA,
     ///         SUPER_PERMISSIONED, SUPER_CANNON_KONA, ZK_DISPUTE_GAME.
     uint256 internal constant VALID_GAME_TYPES = 0x0000000a_00000009_00000005_00000008_00000001_00000000;
+
+    /// @notice The L2 gas limit ceiling every chain had before SystemConfig stored it per chain.
+    ///         An upgrade uses it for a SystemConfig whose stored ceiling is empty.
+    uint64 internal constant LEGACY_MAXIMUM_GAS_LIMIT = 500_000_000;
 
     /// @notice Thrown when the SuperchainConfig needs to be upgraded.
     error OPContractsManagerV2_SuperchainConfigNeedsUpgrade();
@@ -187,9 +194,9 @@ contract OPContractsManagerV2 is ISemver, OPContractsManagerUtilsCaller {
     ///         - Major bump: New required sequential upgrade
     ///         - Minor bump: Replacement OPCM for same upgrade
     ///         - Patch bump: Development changes (expected for normal dev work)
-    /// @custom:semver 11.0.1
+    /// @custom:semver 11.0.2
     function version() public pure returns (string memory) {
-        return "11.0.1";
+        return "11.0.2";
     }
 
     /// @param _standardValidator The standard validator for this OPCM release.
@@ -654,6 +661,7 @@ contract OPContractsManagerV2 is ISemver, OPContractsManagerUtilsCaller {
                 ),
                 (uint64)
             ),
+            maximumGasLimit: _loadMaximumGasLimit(_chainContracts.systemConfig, _upgradeInput.extraInstructions),
             l2ChainId: abi.decode(
                 _loadBytes(
                     address(_chainContracts.systemConfig),
@@ -732,6 +740,37 @@ contract OPContractsManagerV2 is ISemver, OPContractsManagerUtilsCaller {
                 (uint256)
             )
         });
+    }
+
+    /// @notice Returns the L2 gas limit ceiling an upgrade carries forward. It is read before the
+    ///         SystemConfig implementation is swapped. On a SystemConfig that predates the
+    ///         per-chain ceiling, the same selector returns the old hardcoded 500M. The key is
+    ///         deliberately not allow-listed in _isPermittedInstruction, so an upgrade always keeps
+    ///         the live value, which only the L1PAO setter can change.
+    ///         A proxy moved to the per-chain implementation without being reinitialized returns
+    ///         zero. Carrying that forward would make the reinitialization revert, so the upgrade
+    ///         uses the ceiling the chain had before the per-chain implementation instead.
+    /// @param _systemConfig The chain's SystemConfig.
+    /// @param _extraInstructions The extra upgrade instructions for the chain.
+    /// @return The gas limit ceiling to initialize the SystemConfig with.
+    function _loadMaximumGasLimit(
+        ISystemConfig _systemConfig,
+        IOPContractsManagerUtils.ExtraInstruction[] memory _extraInstructions
+    )
+        internal
+        view
+        returns (uint64)
+    {
+        uint64 maximumGasLimit = abi.decode(
+            _loadBytes(
+                address(_systemConfig),
+                _systemConfig.maximumGasLimit.selector,
+                "overrides.cfg.maximumGasLimit",
+                _extraInstructions
+            ),
+            (uint64)
+        );
+        return maximumGasLimit == 0 ? LEGACY_MAXIMUM_GAS_LIMIT : maximumGasLimit;
     }
 
     /// @notice Returns the bridge hook override for an upgrade.
@@ -939,6 +978,7 @@ contract OPContractsManagerV2 is ISemver, OPContractsManagerUtilsCaller {
                     blobbasefeeScalar: _cfg.blobBasefeeScalar,
                     batcherHash: bytes32(uint256(uint160(_cfg.batcher))),
                     gasLimit: _cfg.gasLimit,
+                    maximumGasLimit: _cfg.maximumGasLimit,
                     unsafeBlockSigner: _cfg.unsafeBlockSigner,
                     resourceConfig: _cfg.resourceConfig,
                     addrs: ISystemConfig.Addresses({

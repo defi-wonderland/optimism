@@ -1064,6 +1064,57 @@ contract OPContractsManagerV2_Upgrade_Test is OPContractsManagerV2_Upgrade_TestI
         assertEq(uint256(vm.load(address(delayedWeth), bytes32(uint256(6)))), wethDelayBefore);
     }
 
+    /// @notice Tests that the upgrade carries the chain's live gas limit ceiling into SystemConfig
+    ///         storage. A chain whose SystemConfig predates the per-chain ceiling has an empty slot
+    ///         and a getter that returns the old hardcoded 500M, which the upgrade must keep.
+    function test_upgrade_maximumGasLimitCarriedForward_succeeds() public {
+        bytes32 slot = bytes32(ForgeArtifacts.getSlot("SystemConfig", "maximumGasLimit").slot);
+        uint64 ceilingBefore = systemConfig.maximumGasLimit();
+        uint64 gasLimitBefore = systemConfig.gasLimit();
+        if (vm.load(address(systemConfig), slot) == bytes32(0)) {
+            assertEq(ceilingBefore, 500_000_000, "legacy ceiling is not the old constant");
+        }
+
+        runCurrentUpgradeV2(chainPAO);
+
+        assertEq(systemConfig.maximumGasLimit(), ceilingBefore, "ceiling changed");
+        assertEq(uint256(vm.load(address(systemConfig), slot)), ceilingBefore, "ceiling not in proxy storage");
+        assertEq(systemConfig.gasLimit(), gasLimitBefore, "gas limit changed");
+    }
+
+    /// @notice Tests that a ceiling the ProxyAdmin owner set after an upgrade survives the next
+    ///         upgrade rather than being reset to the standard value.
+    function test_upgrade_customMaximumGasLimitKept_succeeds() public {
+        runCurrentUpgradeV2(chainPAO);
+
+        // Stay at or below the standard 500M so the StandardValidator run by the upgrade passes.
+        uint64 custom = 500_000_000 - 1;
+        assertLe(systemConfig.gasLimit(), custom);
+        vm.prank(chainPAO);
+        systemConfig.setMaximumGasLimit(custom);
+
+        runCurrentUpgradeV2(chainPAO);
+
+        assertEq(systemConfig.maximumGasLimit(), custom, "custom ceiling not kept");
+    }
+
+    /// @notice Tests that the upgrade succeeds on a SystemConfig that already runs the per-chain
+    ///         implementation but was never reinitialized, so its stored ceiling is empty. The
+    ///         upgrade restores the ceiling every chain had before, 500M.
+    function test_upgrade_emptyMaximumGasLimit_succeeds() public {
+        runCurrentUpgradeV2(chainPAO);
+
+        bytes32 slot = bytes32(ForgeArtifacts.getSlot("SystemConfig", "maximumGasLimit").slot);
+        vm.store(address(systemConfig), slot, bytes32(0));
+        assertEq(systemConfig.maximumGasLimit(), 0, "ceiling not cleared");
+        uint64 gasLimitBefore = systemConfig.gasLimit();
+
+        runCurrentUpgradeV2(chainPAO);
+
+        assertEq(systemConfig.maximumGasLimit(), 500_000_000, "legacy ceiling not restored");
+        assertEq(systemConfig.gasLimit(), gasLimitBefore, "gas limit changed");
+    }
+
     /// @notice Tests that the upgrade keeps a chain's bridge hook state. This is the hook, the held
     ///         deposits and withdrawals, the deposit nonce and the published count.
     function test_upgrade_bridgeHookStateUnchanged_succeeds() public {
@@ -1731,6 +1782,7 @@ contract OPContractsManagerV2_Deploy_Test is OPContractsManagerV2_TestInit {
         deployConfig.basefeeScalar = 1368;
         deployConfig.blobBasefeeScalar = 801949;
         deployConfig.gasLimit = 60_000_000;
+        deployConfig.maximumGasLimit = 500_000_000;
         deployConfig.l2ChainId = 999_999_999;
         deployConfig.proofMaturityDelaySeconds = 604800;
         deployConfig.disputeGameFinalityDelaySeconds = 302400;
@@ -1893,6 +1945,14 @@ contract OPContractsManagerV2_Deploy_Test is OPContractsManagerV2_TestInit {
         );
         _assertUpgradeInstructionRejected(
             version, "overrides.cfg.withdrawalDelaySeconds", abi.encode(uint256(12 hours))
+        );
+    }
+
+    /// @notice Tests that the gas limit ceiling cannot be overridden during an upgrade. The live
+    ///         value is always carried forward; only the L1PAO setter changes it.
+    function test_upgrade_maximumGasLimitInstruction_reverts() public {
+        _assertUpgradeInstructionRejected(
+            opcmV2.version(), "overrides.cfg.maximumGasLimit", abi.encode(uint64(1_000_000_000))
         );
     }
 
@@ -2292,6 +2352,38 @@ contract OPContractsManagerV2_Deploy_Test is OPContractsManagerV2_TestInit {
         assertTrue(cts.systemConfig.paused(), "SystemConfig not paused");
         assertTrue(cts.optimismPortal.paused(), "portal not paused");
         assertTrue(cts.anchorStateRegistry.paused(), "ASR not paused");
+    }
+
+    /// @notice Tests that deploy stores the chain's gas limit ceiling in the SystemConfig proxy.
+    function test_deploy_setsMaximumGasLimit_succeeds() public {
+        deployConfig.maximumGasLimit = 400_000_000;
+
+        bool superRoot = isDevFeatureEnabled(DevFeatures.SUPER_ROOT_GAMES_MIGRATION);
+        string memory expectedErrors = superRoot ? "DF-60" : "CKDG-NOSHAPE,CKDG-10";
+        IOPContractsManagerV2.ChainContracts memory cts = runDeployV2(deployConfig, bytes(""), expectedErrors);
+
+        assertEq(cts.systemConfig.maximumGasLimit(), 400_000_000, "ceiling mismatch");
+        IOPContractsManagerContainer.Implementations memory impls = opcmV2.implementations();
+        assertEq(ISystemConfig(impls.systemConfigImpl).maximumGasLimit(), 0, "ceiling set on implementation");
+    }
+
+    /// @notice Tests that a chain deployed with a ceiling above the standard 500M deploys, and that
+    ///         the StandardValidator flags it as non-standard.
+    function test_deploy_nonStandardMaximumGasLimit_succeeds() public {
+        deployConfig.maximumGasLimit = 1_000_000_000;
+
+        bool superRoot = isDevFeatureEnabled(DevFeatures.SUPER_ROOT_GAMES_MIGRATION);
+        string memory expectedErrors = superRoot ? "SYSCON-150,DF-60" : "SYSCON-150,CKDG-NOSHAPE,CKDG-10";
+        IOPContractsManagerV2.ChainContracts memory cts = runDeployV2(deployConfig, bytes(""), expectedErrors);
+
+        assertEq(cts.systemConfig.maximumGasLimit(), 1_000_000_000, "ceiling mismatch");
+    }
+
+    /// @notice Tests that deploy reverts when the gas limit is above the gas limit ceiling. The
+    ///         error is raised inside initialize(), which the Proxy wraps in its own message.
+    function test_deploy_gasLimitAboveMaximumGasLimit_reverts() public {
+        deployConfig.maximumGasLimit = deployConfig.gasLimit - 1;
+        runDeployV2(deployConfig, bytes("Proxy: delegatecall to new implementation contract failed"));
     }
 
     /// @notice Tests that deploy stores the per-chain withdrawal delays in proxy storage.
@@ -3066,6 +3158,7 @@ contract OPContractsManagerV2_Migrate_Test is OPContractsManagerV2_TestInit {
             basefeeScalar: 1368,
             blobBasefeeScalar: 801949,
             gasLimit: 60_000_000,
+            maximumGasLimit: 500_000_000,
             l2ChainId: _l2ChainId,
             resourceConfig: IResourceMetering.ResourceConfig({
                 maxResourceLimit: 20_000_000,
@@ -3673,6 +3766,21 @@ contract OPContractsManagerV2_Migrate_Test is OPContractsManagerV2_TestInit {
         );
         assertTrue(config.isFeatureEnabled(Features.ETH_LOCKBOX));
         assertTrue(config.isFeatureEnabled(Features.INTEROP));
+    }
+
+    /// @notice Tests that migration, which reinitializes each SystemConfig, keeps each chain's own
+    ///         gas limit ceiling.
+    function test_migrate_preservesMaximumGasLimit_succeeds() public {
+        uint64 chain2Ceiling = 400_000_000;
+        vm.prank(chainContracts2.proxyAdmin.owner());
+        chainContracts2.systemConfig.setMaximumGasLimit(chain2Ceiling);
+        uint64 chain1Ceiling = chainContracts1.systemConfig.maximumGasLimit();
+        assertTrue(chain1Ceiling != chain2Ceiling);
+
+        _doMigration(_getDefaultMigrateInput());
+
+        assertEq(chainContracts1.systemConfig.maximumGasLimit(), chain1Ceiling, "chain 1 ceiling changed");
+        assertEq(chainContracts2.systemConfig.maximumGasLimit(), chain2Ceiling, "chain 2 ceiling changed");
     }
 
     /// @notice Tests that migration keeps each portal's proof maturity delay, gives the shared
@@ -4433,6 +4541,7 @@ contract OPContractsManagerV2_FeatBatchUpgrade_Test is OPContractsManagerV2_Test
         baseConfig.basefeeScalar = 1368;
         baseConfig.blobBasefeeScalar = 801949;
         baseConfig.gasLimit = 60_000_000;
+        baseConfig.maximumGasLimit = 500_000_000;
         baseConfig.proofMaturityDelaySeconds = 2 days;
         baseConfig.disputeGameFinalityDelaySeconds = 1 days;
         baseConfig.withdrawalDelaySeconds = 1 days;

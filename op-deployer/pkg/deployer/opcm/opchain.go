@@ -50,6 +50,7 @@ type DeployOPChainInput struct {
 	Opcm              common.Address
 	SaltMixer         string
 	GasLimit          uint64
+	MaximumGasLimit   uint64
 
 	DisputeGameType         uint32
 	DisputeAbsolutePrestate common.Hash // Selected game prestate.

@@ -555,6 +555,7 @@ func (v *continuationVerifier) verifySystemConfig() {
 	verifyContinuationExpectations(v, []continuationExpectation[uint64]{
 		{"SystemConfig operator fee constant", "frozen DeployOPChainInput.OperatorFeeConstant", systemConfig, continuationOperatorFeeConstantMethod, nil, v.dci.OperatorFeeConstant},
 		{"SystemConfig gas limit", "frozen DeployOPChainInput.GasLimit", systemConfig, continuationGasLimitMethod, nil, v.dci.GasLimit},
+		{"SystemConfig maximum gas limit", "frozen DeployOPChainInput.MaximumGasLimit", systemConfig, continuationMaximumGasLimitMethod, nil, v.dci.MaximumGasLimit},
 	})
 	verifyContinuationExpectations(v, []continuationExpectation[bool]{
 		{"SystemConfig custom gas token mode", "frozen DeployOPChainInput.UseCustomGasToken", systemConfig, continuationIsCustomGasTokenMethod, nil, v.dci.UseCustomGasToken},
@@ -900,6 +901,7 @@ var (
 	continuationBatcherHashMethod         = w3.MustNewFunc("batcherHash()", "bytes32")
 	continuationUnsafeBlockSignerMethod   = w3.MustNewFunc("unsafeBlockSigner()", "address")
 	continuationGasLimitMethod            = w3.MustNewFunc("gasLimit()", "uint64")
+	continuationMaximumGasLimitMethod     = w3.MustNewFunc("maximumGasLimit()", "uint64")
 	continuationL2ChainIDMethod           = w3.MustNewFunc("l2ChainId()", "uint256")
 	continuationOperatorFeeScalarMethod   = w3.MustNewFunc("operatorFeeScalar()", "uint32")
 	continuationOperatorFeeConstantMethod = w3.MustNewFunc("operatorFeeConstant()", "uint64")

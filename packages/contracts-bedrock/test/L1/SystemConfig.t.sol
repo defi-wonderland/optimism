@@ -26,6 +26,7 @@ import { IProxyAdmin } from "interfaces/universal/IProxyAdmin.sol";
 /// @notice Reusable test initialization for SystemConfig tests.
 abstract contract SystemConfig_TestInit is CommonTest {
     event ConfigUpdate(uint256 indexed version, ISystemConfig.UpdateType indexed updateType, bytes data);
+    event MaximumGasLimitSet(uint64 maximumGasLimit);
 
     bytes32 public constant EXAMPLE_FEATURE = "EXAMPLE_FEATURE";
 
@@ -72,6 +73,7 @@ contract SystemConfig_Constructor_Test is SystemConfig_TestInit {
         assertEq(impl.scalar(), 0);
         assertEq(impl.batcherHash(), bytes32(0));
         assertEq(impl.gasLimit(), 0);
+        assertEq(impl.maximumGasLimit(), 0);
         assertEq(impl.unsafeBlockSigner(), address(0));
         assertEq(impl.basefeeScalar(), 0);
         assertEq(impl.blobbasefeeScalar(), 0);
@@ -114,6 +116,7 @@ contract SystemConfig_Initialize_Test is SystemConfig_TestInit {
         assertEq(systemConfig.scalar() >> 248, 1);
         assertEq(systemConfig.batcherHash(), batcherHash);
         assertEq(systemConfig.gasLimit(), gasLimit);
+        assertEq(systemConfig.maximumGasLimit(), uint64(deploy.cfg().systemConfigMaximumGasLimit()));
         assertEq(systemConfig.unsafeBlockSigner(), unsafeBlockSigner);
         assertEq(systemConfig.basefeeScalar(), basefeeScalar);
         assertEq(systemConfig.blobbasefeeScalar(), blobbasefeeScalar);
@@ -168,6 +171,7 @@ contract SystemConfig_Initialize_Test is SystemConfig_TestInit {
             _blobbasefeeScalar: blobbasefeeScalar,
             _batcherHash: batcherHash,
             _gasLimit: gasLimit,
+            _maximumGasLimit: 500_000_000,
             _unsafeBlockSigner: unsafeBlockSigner,
             _config: Constants.DEFAULT_RESOURCE_CONFIG(),
             _addresses: addresses,
@@ -196,6 +200,40 @@ contract SystemConfig_Initialize_Test is SystemConfig_TestInit {
             _blobbasefeeScalar: blobbasefeeScalar,
             _batcherHash: bytes32(hex"abcd"),
             _gasLimit: minimumGasLimit - 1,
+            _maximumGasLimit: 500_000_000,
+            _unsafeBlockSigner: address(1),
+            _config: Constants.DEFAULT_RESOURCE_CONFIG(),
+            _addresses: ISystemConfig.Addresses({
+                l1CrossDomainMessenger: address(0),
+                l1ERC721Bridge: address(0),
+                l1StandardBridge: address(0),
+                optimismPortal: address(0),
+                optimismMintableERC20Factory: address(0),
+                delayedWETH: address(0),
+                opcm: address(0)
+            }),
+            _l2ChainId: 1234,
+            _superchainConfig: ISuperchainConfig(address(0))
+        });
+    }
+
+    /// @notice Tests that `initialize` reverts if the gas limit is above the maximum gas limit
+    ///         passed in the same call, which checks the gas limit against the new ceiling.
+    function test_initialize_gasLimitAboveMaximum_reverts() external {
+        // Wipe out the initialized slot so the proxy can be initialized again
+        vm.store(address(systemConfig), bytes32(0), bytes32(0));
+
+        address admin = address(uint160(uint256(vm.load(address(systemConfig), Constants.PROXY_OWNER_ADDRESS))));
+        vm.prank(admin);
+
+        vm.expectRevert("SystemConfig: gas limit too high");
+        systemConfig.initialize({
+            _owner: alice,
+            _basefeeScalar: basefeeScalar,
+            _blobbasefeeScalar: blobbasefeeScalar,
+            _batcherHash: bytes32(hex"abcd"),
+            _gasLimit: 60_000_000,
+            _maximumGasLimit: 60_000_000 - 1,
             _unsafeBlockSigner: address(1),
             _config: Constants.DEFAULT_RESOURCE_CONFIG(),
             _addresses: ISystemConfig.Addresses({
@@ -253,6 +291,7 @@ contract SystemConfig_Initialize_Test is SystemConfig_TestInit {
             _blobbasefeeScalar: blobbasefeeScalar,
             _batcherHash: bytes32(hex"abcd"),
             _gasLimit: minimumGasLimit - 1,
+            _maximumGasLimit: 500_000_000,
             _unsafeBlockSigner: address(1),
             _config: Constants.DEFAULT_RESOURCE_CONFIG(),
             _addresses: ISystemConfig.Addresses({
@@ -288,6 +327,7 @@ contract SystemConfig_StartBlock_Test is SystemConfig_TestInit {
             _blobbasefeeScalar: blobbasefeeScalar,
             _batcherHash: bytes32(hex"abcd"),
             _gasLimit: gasLimit,
+            _maximumGasLimit: 500_000_000,
             _unsafeBlockSigner: address(1),
             _config: Constants.DEFAULT_RESOURCE_CONFIG(),
             _addresses: ISystemConfig.Addresses({
@@ -320,6 +360,7 @@ contract SystemConfig_StartBlock_Test is SystemConfig_TestInit {
             _blobbasefeeScalar: blobbasefeeScalar,
             _batcherHash: bytes32(hex"abcd"),
             _gasLimit: gasLimit,
+            _maximumGasLimit: 500_000_000,
             _unsafeBlockSigner: address(1),
             _config: Constants.DEFAULT_RESOURCE_CONFIG(),
             _addresses: ISystemConfig.Addresses({
@@ -469,6 +510,130 @@ contract SystemConfig_SetGasLimit_Test is SystemConfig_TestInit {
     }
 }
 
+/// @title SystemConfig_SetMaximumGasLimit_Test
+/// @notice Test contract for SystemConfig `setMaximumGasLimit` function.
+contract SystemConfig_SetMaximumGasLimit_Test is SystemConfig_TestInit {
+    /// @notice Tests that `setMaximumGasLimit` sets any ceiling at or above the gas limit.
+    /// @param _maximumGasLimit The new maximum gas limit.
+    function testFuzz_setMaximumGasLimit_succeeds(uint64 _maximumGasLimit) external {
+        _maximumGasLimit = uint64(bound(uint256(_maximumGasLimit), systemConfig.gasLimit(), type(uint64).max));
+
+        vm.expectEmit(address(systemConfig));
+        emit MaximumGasLimitSet(_maximumGasLimit);
+
+        vm.prank(systemConfig.proxyAdminOwner());
+        systemConfig.setMaximumGasLimit(_maximumGasLimit);
+        assertEq(systemConfig.maximumGasLimit(), _maximumGasLimit);
+    }
+
+    /// @notice Tests that `setMaximumGasLimit` reverts if the caller is not the ProxyAdmin owner.
+    /// @param _sender The address of the sender to test.
+    function testFuzz_setMaximumGasLimit_notProxyAdminOwner_reverts(address _sender) external {
+        vm.assume(_sender != systemConfig.proxyAdminOwner());
+
+        vm.expectRevert(IProxyAdminOwnedBase.ProxyAdminOwnedBase_NotProxyAdminOwner.selector);
+        vm.prank(_sender);
+        systemConfig.setMaximumGasLimit(500_000_000);
+    }
+
+    /// @notice Tests that the SystemConfig owner, who sets the gas limit, cannot set its ceiling.
+    function test_setMaximumGasLimit_systemConfigOwner_reverts() external {
+        // The test deploy uses one address for both roles. Split them like a real chain.
+        address operator = _transferOwnershipToOperator();
+
+        vm.prank(operator);
+        vm.expectRevert(IProxyAdminOwnedBase.ProxyAdminOwnedBase_NotProxyAdminOwner.selector);
+        systemConfig.setMaximumGasLimit(1_000_000_000);
+    }
+
+    /// @notice Tests that `setMaximumGasLimit` reverts if the ceiling is below the gas limit.
+    function test_setMaximumGasLimit_belowGasLimit_reverts() external {
+        uint64 currentGasLimit = systemConfig.gasLimit();
+        address pao = systemConfig.proxyAdminOwner();
+
+        vm.prank(pao);
+        vm.expectRevert(ISystemConfig.SystemConfig_InvalidMaximumGasLimit.selector);
+        systemConfig.setMaximumGasLimit(currentGasLimit - 1);
+    }
+
+    /// @notice Tests that `setGasLimit` is bounded by the new ceiling after it is changed, both
+    ///         when it is raised above the old ceiling and when it is lowered.
+    function test_setMaximumGasLimit_boundsSetGasLimit_succeeds() external {
+        address operator = _transferOwnershipToOperator();
+        address pao = systemConfig.proxyAdminOwner();
+
+        vm.prank(pao);
+        systemConfig.setMaximumGasLimit(1_000_000_000);
+
+        // The operator can now go above the old 500M ceiling, up to the new one.
+        vm.prank(operator);
+        systemConfig.setGasLimit(1_000_000_000);
+        assertEq(systemConfig.gasLimit(), 1_000_000_000);
+
+        vm.prank(operator);
+        vm.expectRevert("SystemConfig: gas limit too high");
+        systemConfig.setGasLimit(1_000_000_001);
+
+        // Lowering the ceiling requires the gas limit to come down first.
+        vm.prank(operator);
+        systemConfig.setGasLimit(100_000_000);
+        vm.prank(pao);
+        systemConfig.setMaximumGasLimit(100_000_000);
+
+        vm.prank(operator);
+        vm.expectRevert("SystemConfig: gas limit too high");
+        systemConfig.setGasLimit(100_000_001);
+    }
+
+    /// @notice Tests that a proxy moved to this implementation without being reinitialized,
+    ///         whose ceiling slot is still empty, cannot change its gas limit at all.
+    function test_setGasLimit_maximumGasLimitUnset_reverts() external {
+        _clearMaximumGasLimit();
+        assertEq(systemConfig.maximumGasLimit(), 0);
+
+        uint64 currentGasLimit = systemConfig.gasLimit();
+        uint64 minimumGasLimit = uint64(systemConfig.minimumGasLimit());
+        vm.startPrank(systemConfig.owner());
+        vm.expectRevert("SystemConfig: gas limit too high");
+        systemConfig.setGasLimit(currentGasLimit);
+        vm.expectRevert("SystemConfig: gas limit too high");
+        systemConfig.setGasLimit(minimumGasLimit);
+        vm.stopPrank();
+    }
+
+    /// @notice Tests that the ProxyAdmin owner can recover a proxy whose ceiling slot is empty
+    ///         by setting a ceiling, after which the gas limit can be changed again.
+    function test_setMaximumGasLimit_maximumGasLimitUnset_succeeds() external {
+        _clearMaximumGasLimit();
+        uint64 currentGasLimit = systemConfig.gasLimit();
+
+        vm.prank(systemConfig.proxyAdminOwner());
+        systemConfig.setMaximumGasLimit(500_000_000);
+        assertEq(systemConfig.maximumGasLimit(), 500_000_000);
+
+        vm.prank(systemConfig.owner());
+        systemConfig.setGasLimit(currentGasLimit + 1);
+        assertEq(systemConfig.gasLimit(), currentGasLimit + 1);
+    }
+
+    /// @notice Empties the ceiling slot, as on a proxy that was moved to this implementation
+    ///         without being reinitialized.
+    function _clearMaximumGasLimit() internal {
+        // Slot 111 holds only `maximumGasLimit` (see snapshots/storageLayout/SystemConfig.json).
+        vm.store(address(systemConfig), bytes32(uint256(111)), bytes32(0));
+    }
+
+    /// @notice Transfers SystemConfig ownership to a fresh operator distinct from the ProxyAdmin
+    ///         owner.
+    /// @return operator_ The new SystemConfig owner.
+    function _transferOwnershipToOperator() internal returns (address operator_) {
+        operator_ = makeAddr("operator");
+        vm.prank(systemConfig.owner());
+        systemConfig.transferOwnership(operator_);
+        assertNotEq(systemConfig.owner(), systemConfig.proxyAdminOwner());
+    }
+}
+
 /// @title SystemConfig_SetEIP1559Params_Test
 /// @notice Test contract for SystemConfig `setEIP1559Params` function.
 contract SystemConfig_SetEIP1559Params_Test is SystemConfig_TestInit {
@@ -611,6 +776,7 @@ contract SystemConfig_SetResourceConfig_Test is SystemConfig_TestInit {
             _blobbasefeeScalar: 0,
             _batcherHash: bytes32(0),
             _gasLimit: gasLimit,
+            _maximumGasLimit: 500_000_000,
             _unsafeBlockSigner: address(0),
             _config: config,
             _addresses: ISystemConfig.Addresses({
@@ -1266,6 +1432,7 @@ contract SystemConfig_SetPrivateConfig_Test is SystemConfig_TestInit {
                 systemConfig.blobbasefeeScalar(),
                 systemConfig.batcherHash(),
                 systemConfig.gasLimit(),
+                systemConfig.maximumGasLimit(),
                 systemConfig.unsafeBlockSigner(),
                 systemConfig.resourceConfig(),
                 systemConfig.getAddresses(),

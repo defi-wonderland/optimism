@@ -69,6 +69,7 @@ library ChainAssertions {
         require(config.blobbasefeeScalar() == 0, "CHECK-SCFG-260");
         require(config.batcherHash() == bytes32(0), "CHECK-SCFG-270");
         require(config.gasLimit() == 0, "CHECK-SCFG-280");
+        require(config.maximumGasLimit() == 0, "CHECK-SCFG-285");
         require(config.unsafeBlockSigner() == address(0), "CHECK-SCFG-290");
         // Check _config
         require(resourceConfig.maxResourceLimit == 0, "CHECK-SCFG-300");
@@ -105,6 +106,7 @@ library ChainAssertions {
         require(config.blobbasefeeScalar() == _doi.blobBaseFeeScalar, "CHECK-SCFG-30");
         require(config.batcherHash() == bytes32(uint256(uint160(_doi.batcher))), "CHECK-SCFG-40");
         require(config.gasLimit() == uint64(_doi.gasLimit), "CHECK-SCFG-50");
+        require(config.maximumGasLimit() == _doi.maximumGasLimit, "CHECK-SCFG-55");
         require(config.unsafeBlockSigner() == _doi.unsafeBlockSigner, "CHECK-SCFG-60");
         require(config.scalar() >> 248 == 1, "CHECK-SCFG-70");
         // Depends on start block being set to 0 in `initialize`

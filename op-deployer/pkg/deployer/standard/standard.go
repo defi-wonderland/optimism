@@ -14,6 +14,7 @@ import (
 
 const (
 	GasLimit                        uint64 = 60_000_000
+	MaximumGasLimit                 uint64 = 500_000_000 // SystemConfig gas limit ceiling for standard chains
 	BasefeeScalar                   uint32 = 1368
 	BlobBaseFeeScalar               uint32 = 801949
 	WithdrawalDelaySeconds          uint64 = 302400

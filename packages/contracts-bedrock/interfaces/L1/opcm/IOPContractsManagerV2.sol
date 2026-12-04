@@ -60,6 +60,7 @@ interface IOPContractsManagerV2 {
         uint32 basefeeScalar;
         uint32 blobBasefeeScalar;
         uint64 gasLimit;
+        uint64 maximumGasLimit;
         uint256 l2ChainId;
         IResourceMetering.ResourceConfig resourceConfig;
         IOPContractsManagerUtils.DisputeGameConfig[] disputeGameConfigs;
