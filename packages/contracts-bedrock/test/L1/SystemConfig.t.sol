@@ -585,6 +585,44 @@ contract SystemConfig_SetMaximumGasLimit_Test is SystemConfig_TestInit {
         systemConfig.setGasLimit(100_000_001);
     }
 
+    /// @notice Tests that a proxy moved to this implementation without being reinitialized,
+    ///         whose ceiling slot is still empty, cannot change its gas limit at all.
+    function test_setGasLimit_maximumGasLimitUnset_reverts() external {
+        _clearMaximumGasLimit();
+        assertEq(systemConfig.maximumGasLimit(), 0);
+
+        uint64 currentGasLimit = systemConfig.gasLimit();
+        uint64 minimumGasLimit = uint64(systemConfig.minimumGasLimit());
+        vm.startPrank(systemConfig.owner());
+        vm.expectRevert("SystemConfig: gas limit too high");
+        systemConfig.setGasLimit(currentGasLimit);
+        vm.expectRevert("SystemConfig: gas limit too high");
+        systemConfig.setGasLimit(minimumGasLimit);
+        vm.stopPrank();
+    }
+
+    /// @notice Tests that the ProxyAdmin owner can recover a proxy whose ceiling slot is empty
+    ///         by setting a ceiling, after which the gas limit can be changed again.
+    function test_setMaximumGasLimit_maximumGasLimitUnset_succeeds() external {
+        _clearMaximumGasLimit();
+        uint64 currentGasLimit = systemConfig.gasLimit();
+
+        vm.prank(systemConfig.proxyAdminOwner());
+        systemConfig.setMaximumGasLimit(500_000_000);
+        assertEq(systemConfig.maximumGasLimit(), 500_000_000);
+
+        vm.prank(systemConfig.owner());
+        systemConfig.setGasLimit(currentGasLimit + 1);
+        assertEq(systemConfig.gasLimit(), currentGasLimit + 1);
+    }
+
+    /// @notice Empties the ceiling slot, as on a proxy that was moved to this implementation
+    ///         without being reinitialized.
+    function _clearMaximumGasLimit() internal {
+        // Slot 111 holds only `maximumGasLimit` (see snapshots/storageLayout/SystemConfig.json).
+        vm.store(address(systemConfig), bytes32(uint256(111)), bytes32(0));
+    }
+
     /// @notice Transfers SystemConfig ownership to a fresh operator distinct from the ProxyAdmin
     ///         owner.
     /// @return operator_ The new SystemConfig owner.
