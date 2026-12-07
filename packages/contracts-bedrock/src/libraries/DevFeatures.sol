@@ -47,6 +47,12 @@ library DevFeatures {
     /// @notice The feature that enables OP Private.
     bytes32 public constant OP_PRIVATE = bytes32(0x0000000000000000000000000000000000000000000000000000001000000000);
 
+    /// @notice The feature that stops FeeVault withdrawals from emitting the deprecated
+    ///         `Withdrawal(uint256,address,address)` event. Must not be enabled together with
+    ///         OP_PRIVATE.
+    bytes32 public constant REMOVE_LEGACY_FEE_VAULT_EVENT =
+        bytes32(0x0000000000000000000000000000000000000000000000000000010000000000);
+
     /// @notice Checks if a feature is enabled in a bitmap. Note that this function does not check
     ///         that the input feature represents a single feature and the bitwise AND operation
     ///         allows for multiple features to be enabled at once. Users should generally check

@@ -1,6 +1,8 @@
 package devfeatures
 
 import (
+	"errors"
+
 	"github.com/ethereum/go-ethereum/common"
 )
 
@@ -29,7 +31,24 @@ var (
 
 	// OPPrivateFlag enables OP Private.
 	OPPrivateFlag = common.HexToHash("0x0000000000000000000000000000000000000000000000000000001000000000")
+
+	// RemoveLegacyFeeVaultEventFlag stops FeeVault withdrawals from emitting the deprecated
+	// Withdrawal(uint256,address,address) event. It must not be enabled together with OPPrivateFlag.
+	RemoveLegacyFeeVaultEventFlag = common.HexToHash("0x0000000000000000000000000000000000000000000000000000010000000000")
 )
+
+// ErrRemoveLegacyFeeVaultEventWithOPPrivate is returned by CheckBitmap for a bitmap that enables
+// both RemoveLegacyFeeVaultEventFlag and OPPrivateFlag.
+var ErrRemoveLegacyFeeVaultEventWithOPPrivate = errors.New("the REMOVE_LEGACY_FEE_VAULT_EVENT dev feature cannot be enabled with OP_PRIVATE")
+
+// CheckBitmap returns an error if the bitmap enables a combination of features that must not be
+// enabled together. L2Genesis.s.sol enforces the same rule.
+func CheckBitmap(bitmap common.Hash) error {
+	if IsDevFeatureEnabled(bitmap, RemoveLegacyFeeVaultEventFlag) && IsDevFeatureEnabled(bitmap, OPPrivateFlag) {
+		return ErrRemoveLegacyFeeVaultEventWithOPPrivate
+	}
+	return nil
+}
 
 // IsDevFeatureEnabled checks if a specific development feature is enabled in a feature bitmap.
 // It performs a bitwise AND between the bitmap and flag to determine if the feature

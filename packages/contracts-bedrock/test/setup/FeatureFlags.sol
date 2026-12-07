@@ -45,6 +45,10 @@ abstract contract FeatureFlags {
             console.log("Setup: DEV_FEATURE__OP_PRIVATE is enabled");
             devFeatureBitmap |= DevFeatures.OP_PRIVATE;
         }
+        if (Config.devFeatureRemoveLegacyFeeVaultEvent()) {
+            console.log("Setup: DEV_FEATURE__REMOVE_LEGACY_FEE_VAULT_EVENT is enabled");
+            devFeatureBitmap |= DevFeatures.REMOVE_LEGACY_FEE_VAULT_EVENT;
+        }
         if (Config.devFeatureSuperRootGamesMigration()) {
             console.log("Setup: DEV_FEATURE__SUPER_ROOT_GAMES_MIGRATION is enabled");
             devFeatureBitmap |= DevFeatures.SUPER_ROOT_GAMES_MIGRATION;
@@ -61,6 +65,8 @@ abstract contract FeatureFlags {
             return "DEV_FEATURE__BRIDGE_HOOK";
         } else if (_feature == DevFeatures.OP_PRIVATE) {
             return "DEV_FEATURE__OP_PRIVATE";
+        } else if (_feature == DevFeatures.REMOVE_LEGACY_FEE_VAULT_EVENT) {
+            return "DEV_FEATURE__REMOVE_LEGACY_FEE_VAULT_EVENT";
         } else if (_feature == Features.CUSTOM_GAS_TOKEN) {
             return "SYS_FEATURE__CUSTOM_GAS_TOKEN";
         } else if (_feature == Features.ETH_LOCKBOX) {

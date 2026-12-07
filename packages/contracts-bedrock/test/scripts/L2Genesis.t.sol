@@ -383,6 +383,25 @@ contract L2Genesis_Run_Test is L2Genesis_TestInit {
         genesis.run(input);
     }
 
+    /// @notice Tests that genesis refuses to enable REMOVE_LEGACY_FEE_VAULT_EVENT together with
+    ///         OP_PRIVATE.
+    function test_run_removeLegacyFeeVaultEventWithOpPrivate_reverts() external {
+        input.devFeatureBitmap |= DevFeatures.OP_PRIVATE | DevFeatures.REMOVE_LEGACY_FEE_VAULT_EVENT;
+        vm.expectRevert(L2Genesis.L2Genesis_RemoveLegacyFeeVaultEventWithOpPrivate.selector);
+        genesis.run(input);
+    }
+
+    /// @notice Tests that genesis writes the REMOVE_LEGACY_FEE_VAULT_EVENT bit into the
+    ///         L2DevFeatureFlags predeploy, where the fee vaults read it.
+    function test_run_removeLegacyFeeVaultEvent_succeeds() external {
+        input.devFeatureBitmap |= DevFeatures.REMOVE_LEGACY_FEE_VAULT_EVENT;
+        genesis.run(input);
+        assertTrue(
+            IL2DevFeatureFlags(Predeploys.L2_DEV_FEATURE_FLAGS)
+                .isDevFeatureEnabled(DevFeatures.REMOVE_LEGACY_FEE_VAULT_EVENT)
+        );
+    }
+
     /// @notice Tests that the run function succeeds when interop is enabled.
     function test_run_withInterop_succeeds() external {
         _setInputInteropEnabled();

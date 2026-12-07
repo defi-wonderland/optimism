@@ -351,6 +351,11 @@ library Config {
         return vm.envOr("DEV_FEATURE__OP_PRIVATE", false);
     }
 
+    /// @notice Returns true if the development feature REMOVE_LEGACY_FEE_VAULT_EVENT is enabled.
+    function devFeatureRemoveLegacyFeeVaultEvent() internal view returns (bool) {
+        return vm.envOr("DEV_FEATURE__REMOVE_LEGACY_FEE_VAULT_EVENT", false);
+    }
+
     /// @notice Returns true if the development feature super root games migration is enabled.
     /// @dev Defaults to true: SUPER_ROOT_GAMES_MIGRATION is the default OPCM migration codepath. See TODO(#21662).
     function devFeatureSuperRootGamesMigration() internal pure returns (bool) {

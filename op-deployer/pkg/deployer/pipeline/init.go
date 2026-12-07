@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/ethereum-optimism/optimism/op-core/devfeatures"
 	"github.com/ethereum-optimism/optimism/op-core/predeploys"
 	"github.com/ethereum-optimism/optimism/op-deployer/pkg/deployer/opcm"
 	"github.com/ethereum-optimism/optimism/op-deployer/pkg/deployer/state"
@@ -23,6 +24,9 @@ func IsSupportedStateVersion(version int) bool {
 func ValidateInputs(intent *state.Intent, st *state.State) error {
 	if err := intent.Check(); err != nil {
 		return err
+	}
+	if err := devfeatures.CheckBitmap(devFeatureBitmapOverride(intent)); err != nil {
+		return fmt.Errorf("invalid devFeatureBitmap: %w", err)
 	}
 	if err := checkSettlementGroups(intent); err != nil {
 		return err

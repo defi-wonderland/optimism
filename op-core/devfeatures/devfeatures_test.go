@@ -109,6 +109,15 @@ func TestIsDevFeatureEnabled(t *testing.T) {
 	}
 }
 
+func TestCheckBitmap(t *testing.T) {
+	both := or(RemoveLegacyFeeVaultEventFlag, OPPrivateFlag)
+	require.NoError(t, CheckBitmap(EMPTY_FEATURES))
+	require.NoError(t, CheckBitmap(RemoveLegacyFeeVaultEventFlag))
+	require.NoError(t, CheckBitmap(OPPrivateFlag))
+	require.ErrorIs(t, CheckBitmap(both), ErrRemoveLegacyFeeVaultEventWithOPPrivate)
+	require.ErrorIs(t, CheckBitmap(or(both, BridgeHookFlag)), ErrRemoveLegacyFeeVaultEventWithOPPrivate)
+}
+
 func TestEnableDevFeature(t *testing.T) {
 	result := EnableDevFeature(EMPTY_FEATURES, FEATURE_A)
 	require.Equal(t, FEATURE_A, result)

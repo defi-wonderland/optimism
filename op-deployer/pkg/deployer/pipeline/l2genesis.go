@@ -81,6 +81,10 @@ func GenerateL2Genesis(pEnv *Env, intent *state.Intent, st *state.State, chainID
 	}
 
 	devFeatureBitmap := devFeatureBitmapOverride(intent)
+	// Also checked in ValidateInputs. Repeated here so genesis never runs with a rejected bitmap.
+	if err := devfeatures.CheckBitmap(devFeatureBitmap); err != nil {
+		return fmt.Errorf("invalid devFeatureBitmap: %w", err)
+	}
 	if err := checkSettlementChainIDOverride(devFeatureBitmap, overrides.SettlementChainID); err != nil {
 		return err
 	}
