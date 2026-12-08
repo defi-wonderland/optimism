@@ -8,9 +8,11 @@ import { ProxyAdminOwnedBase } from "src/universal/ProxyAdminOwnedBase.sol";
 import { SafeCall } from "src/libraries/SafeCall.sol";
 import { Predeploys } from "src/libraries/Predeploys.sol";
 import { Types } from "src/libraries/Types.sol";
+import { DevFeatures } from "src/libraries/DevFeatures.sol";
 
 // Interfaces
 import { IL2ToL1MessagePasser } from "interfaces/L2/IL2ToL1MessagePasser.sol";
+import { IL2DevFeatureFlags } from "interfaces/L2/IL2DevFeatureFlags.sol";
 
 // External
 // import from openzeppelin-contracts-v5
@@ -41,6 +43,7 @@ abstract contract FeeVault is ProxyAdminOwnedBase, Initializable {
     /// @custom:legacy
     /// @notice Emitted each time a withdrawal occurs. This event will be deprecated
     ///         in favor of the Withdrawal event containing the WithdrawalNetwork parameter.
+    ///         Not emitted when the REMOVE_LEGACY_FEE_VAULT_EVENT dev feature is enabled.
     /// @param value Amount that was withdrawn (in wei).
     /// @param to    Address that the funds were sent to.
     /// @param from  Address that triggered the withdrawal.
@@ -166,7 +169,13 @@ abstract contract FeeVault is ProxyAdminOwnedBase, Initializable {
 
         address recipientAddr = recipient;
 
-        emit Withdrawal(value_, recipientAddr, msg.sender);
+        // The bitmap is set at genesis. Every chain that runs this implementation also runs an
+        // L2DevFeatureFlags implementation, because the L2ContractsManager sets both in the same
+        // call. If the read fails anyway, the withdrawal reverts rather than guess the flag.
+        if (!IL2DevFeatureFlags(Predeploys.L2_DEV_FEATURE_FLAGS)
+                .isDevFeatureEnabled(DevFeatures.REMOVE_LEGACY_FEE_VAULT_EVENT)) {
+            emit Withdrawal(value_, recipientAddr, msg.sender);
+        }
         emit Withdrawal(value_, recipientAddr, msg.sender, withdrawalNetwork);
 
         if (withdrawalNetwork == Types.WithdrawalNetwork.L2) {

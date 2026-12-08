@@ -16,6 +16,7 @@ import (
 	"github.com/ethereum/go-ethereum/accounts/abi/bind"
 	"github.com/ethereum/go-ethereum/rpc"
 
+	"github.com/ethereum-optimism/optimism/op-core/devfeatures"
 	"github.com/ethereum-optimism/optimism/op-deployer/pkg/deployer/artifacts"
 	"github.com/ethereum-optimism/optimism/op-deployer/pkg/deployer/standard"
 	"github.com/ethereum-optimism/optimism/op-deployer/pkg/deployer/standard/registry"
@@ -43,6 +44,20 @@ func TestValidateInputsRejectsSP1VerifierWithPredeployedOPCM(t *testing.T) {
 
 	err := ValidateInputs(intent, st)
 	require.ErrorContains(t, err, "sp1Verifier must not be specified when using a predeployed OPCM")
+}
+
+func TestValidateInputsRejectsRemoveLegacyFeeVaultEventWithOPPrivate(t *testing.T) {
+	t.Parallel()
+	_, _, dk := shared.DefaultPrivkey(t)
+	loc := artifacts.MustNewLocatorFromURL("file:///test-artifacts")
+	intent, st := shared.NewIntent(t, big.NewInt(900), dk, uint256.NewInt(1), loc, loc, standard.GasLimit)
+
+	bitmap := devfeatures.EnableDevFeature(devfeatures.OPPrivateFlag, devfeatures.RemoveLegacyFeeVaultEventFlag)
+	intent.GlobalDeployOverrides = map[string]any{"devFeatureBitmap": bitmap}
+	require.ErrorIs(t, ValidateInputs(intent, st), devfeatures.ErrRemoveLegacyFeeVaultEventWithOPPrivate)
+
+	intent.GlobalDeployOverrides = map[string]any{"devFeatureBitmap": devfeatures.RemoveLegacyFeeVaultEventFlag.Hex()}
+	require.NoError(t, ValidateInputs(intent, st))
 }
 
 func TestInitLiveStrategy_OPCMReuseLogicSepolia(t *testing.T) {

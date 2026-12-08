@@ -48,6 +48,10 @@ import { Features } from "src/libraries/Features.sol";
 ///         2. A contract must be deployed using the `new` syntax if there are immutables in the code.
 ///         Any other side effects from the init code besides setting the immutables must be cleaned up afterwards.
 contract L2Genesis is Script {
+    /// @notice Thrown when the dev feature bitmap enables REMOVE_LEGACY_FEE_VAULT_EVENT together
+    ///         with OP_PRIVATE. OP Private chains depend on the legacy FeeVault Withdrawal event.
+    error L2Genesis_RemoveLegacyFeeVaultEventWithOpPrivate();
+
     struct Input {
         uint256 l1ChainID;
         uint256 l2ChainID;
@@ -154,6 +158,10 @@ contract L2Genesis is Script {
                 || DevFeatures.isDevFeatureEnabled(_input.devFeatureBitmap, DevFeatures.OP_PRIVATE),
             "L2Genesis: settlement chain ID needs the OP_PRIVATE devFeature bit"
         );
+        if (
+            DevFeatures.isDevFeatureEnabled(_input.devFeatureBitmap, DevFeatures.OP_PRIVATE)
+                && DevFeatures.isDevFeatureEnabled(_input.devFeatureBitmap, DevFeatures.REMOVE_LEGACY_FEE_VAULT_EVENT)
+        ) revert L2Genesis_RemoveLegacyFeeVaultEventWithOpPrivate();
         address deployer = makeAddr("deployer");
         vm.startPrank(deployer);
         vm.chainId(_input.l2ChainID);

@@ -19,6 +19,7 @@ Active flags:
 | `BridgeHook` | Bridge hook configuration on OptimismPortal2, currently planned only for the compliance module |
 | `OPPrivate` | The OP Private `ChainConfig` predeploy in L2 genesis, holding the chain's settlement chain ID (op-deployer chain override `settlementChainId`, per chain only). A chain whose `settlementChainId` names an earlier chain of the same intent is a private chain: op-deployer reuses that chain's L1 contracts for it and skips it in `validate` and `verify` |
 | `SuperRootGamesMigration` | Super-root games migration path in OPCM upgrade — **enabled by default** |
+| `RemoveLegacyFeeVaultEvent` | `FeeVault.withdraw()` stops emitting the deprecated `Withdrawal(uint256,address,address)` event. Read at runtime from the `L2DevFeatureFlags` predeploy (section E). Must not be enabled with `OPPrivate`: `L2Genesis.s.sol` and op-deployer (`devfeatures.CheckBitmap`) reject the combination |
 
 
 The predicate is a bitwise AND (`(bitmap & flag) == flag && flag != 0`) — except that `IsDevFeatureEnabled` short-circuits to `true` for `SuperRootGamesMigration`, which is enabled by default on both the Go and Solidity sides. The bitmap no longer acts as a circuit breaker for it; removal is tracked in #21662.
@@ -61,8 +62,9 @@ A separate, **test-only** assembler exists for Foundry tests and fork scripts. I
 
 - `DEV_FEATURE__BRIDGE_HOOK`
 - `DEV_FEATURE__OP_PRIVATE`
+- `DEV_FEATURE__REMOVE_LEGACY_FEE_VAULT_EVENT`
 
-Bridge hook and OP Private are read via `vm.envOr(..., false)` in `packages/contracts-bedrock/scripts/libraries/Config.sol`; `devFeatureSuperRootGamesMigration()` returns `true` unconditionally. The only callers are under `test/`:
+Bridge hook, OP Private and the legacy FeeVault event removal are read via `vm.envOr(..., false)` in `packages/contracts-bedrock/scripts/libraries/Config.sol`; `devFeatureSuperRootGamesMigration()` returns `true` unconditionally. The only callers are under `test/`:
 
 - `test/setup/FeatureFlags.sol` — `resolveFeaturesFromEnv()` OR-s each enabled flag into `devFeatureBitmap`
 - `test/setup/ForkL1Live.s.sol` — branches on individual `Config.devFeature*` returns
@@ -93,10 +95,11 @@ It does **not** flow to op-node or kona at runtime. They learn about feature act
 
 ## E. Activation — who reads it and what they gate
 
-**On L2 (Solidity)**, readers consult the in-memory bitmap during deploy scripts:
+**On L2 (Solidity)**, deploy scripts read the in-memory bitmap, and one contract reads the `L2DevFeatureFlags` predeploy at runtime. A change to that predeploy's implementation or ABI therefore affects every fee vault withdrawal:
 
 - `Predeploys.isSupportedPredeploy(...)` in `src/libraries/Predeploys.sol` takes the bitmap as a parameter. A predeploy record with a non-zero `devFeatureGate` is installed only when the bitmap has that bit.
 - `scripts/L2Genesis.s.sol` — gates which predeploys get installed at genesis.
+- `FeeVault.withdraw()` (`src/L2/FeeVault.sol`) is the one runtime reader: on each withdrawal it calls `L2DevFeatureFlags.isDevFeatureEnabled(REMOVE_LEGACY_FEE_VAULT_EVENT)`. It does not catch a failed call. Every chain that runs this `FeeVault` also runs an `L2DevFeatureFlags` implementation, because `L2ContractsManager._apply` sets both in the same call, at genesis and at upgrade. Live chains never set the bitmap, so the bit is off there.
 - `L2ContractsManager` does **not** read the bitmap. Its upgrade gates the interop predeploys on the `INTEROP` system feature in `L1Block`, so chains that never set the bitmap at genesis can still activate interop at Lagoon.
 
 **On Go**, the bitmap is essentially deploy-time-only:

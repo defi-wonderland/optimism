@@ -21,6 +21,7 @@ import { SemverComp } from "src/libraries/SemverComp.sol";
 import { Types } from "src/libraries/Types.sol";
 import { NetworkUpgradeTxns } from "src/libraries/NetworkUpgradeTxns.sol";
 import { Constants } from "src/libraries/Constants.sol";
+import { DevFeatures } from "src/libraries/DevFeatures.sol";
 
 // Interfaces
 import { ICrossDomainMessenger } from "interfaces/universal/ICrossDomainMessenger.sol";
@@ -34,6 +35,7 @@ import { IProxyAdmin } from "interfaces/universal/IProxyAdmin.sol";
 import { ILiquidityController } from "interfaces/L2/ILiquidityController.sol";
 import { IL1Block } from "interfaces/L2/IL1Block.sol";
 import { IL1BlockCGT } from "interfaces/L2/IL1BlockCGT.sol";
+import { IL2DevFeatureFlags } from "interfaces/L2/IL2DevFeatureFlags.sol";
 import { Features } from "src/libraries/Features.sol";
 
 /// @title L2ForkUpgrade_TestInit
@@ -1025,6 +1027,59 @@ contract L2ForkUpgrade_GasProfile_Test is L2ForkUpgrade_TestInit {
 
         _logReportSummary(totalGasUsed, totalGasLimit);
         _logAdjustments(measurements);
+    }
+}
+
+/// @title L2ForkUpgrade_FeeVaultWithdrawal_Test
+/// @notice Tests that the upgrade leaves fee vault withdrawals on a live chain emitting both
+///         Withdrawal events: live chains never set the REMOVE_LEGACY_FEE_VAULT_EVENT dev feature.
+contract L2ForkUpgrade_FeeVaultWithdrawal_Test is L2ForkUpgrade_TestInit {
+    /// @notice Tests that every fee vault emits the legacy and the current Withdrawal event after
+    ///         the upgrade.
+    function test_l2ForkUpgrade_feeVaultWithdrawalEvents_succeeds() public {
+        // Skip if running with an unoptimized Foundry profile
+        skipIfUnoptimized();
+
+        _executeCurrentBundle();
+
+        assertFalse(
+            IL2DevFeatureFlags(Predeploys.L2_DEV_FEATURE_FLAGS)
+                .isDevFeatureEnabled(DevFeatures.REMOVE_LEGACY_FEE_VAULT_EVENT),
+            "dev feature enabled on a live chain"
+        );
+
+        address[4] memory vaults = [
+            Predeploys.SEQUENCER_FEE_WALLET,
+            Predeploys.BASE_FEE_VAULT,
+            Predeploys.L1_FEE_VAULT,
+            Predeploys.OPERATOR_FEE_VAULT
+        ];
+        for (uint256 i = 0; i < vaults.length; i++) {
+            IFeeVault vault = IFeeVault(payable(vaults[i]));
+            // A live L2 recipient can refuse a plain ETH transfer, so pay a fresh address
+            // instead. Keep the vault's own withdrawal network, except on a custom gas token
+            // chain, where a withdrawal to L1 reverts.
+            Types.WithdrawalNetwork network =
+                commonState.isCustomGasToken ? Types.WithdrawalNetwork.L2 : vault.withdrawalNetwork();
+            vm.prank(IProxyAdmin(Predeploys.PROXY_ADMIN).owner());
+            vault.setWithdrawalRoute(makeAddr(string.concat("recipient", vm.toString(i))), network);
+            vm.deal(vaults[i], vault.minWithdrawalAmount() + 1);
+
+            vm.recordLogs();
+            vault.withdraw();
+            Vm.Log[] memory logs = vm.getRecordedLogs();
+
+            uint256 legacy;
+            uint256 current;
+            for (uint256 j = 0; j < logs.length; j++) {
+                if (logs[j].emitter != vaults[i]) continue;
+                if (logs[j].topics[0] == keccak256("Withdrawal(uint256,address,address)")) legacy++;
+                if (logs[j].topics[0] == keccak256("Withdrawal(uint256,address,address,uint8)")) current++;
+            }
+            string memory name = Predeploys.getName(vaults[i]);
+            assertEq(legacy, 1, string.concat(name, ": legacy Withdrawal event"));
+            assertEq(current, 1, string.concat(name, ": current Withdrawal event"));
+        }
     }
 }
 

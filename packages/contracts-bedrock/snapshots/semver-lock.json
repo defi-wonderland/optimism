@@ -40,8 +40,8 @@
     "sourceCodeHash": "0xb6fb2b3776876a8ef9dd749b0f9bcb9f380fa263396ab6ccc6e01e16dc2a4e4d"
   },
   "src/L2/BaseFeeVault.sol:BaseFeeVault": {
-    "initCodeHash": "0x18650c65fa6f23fefc6f0c5fff605f12be99fce0bfbcbc0644403138e4c8bb12",
-    "sourceCodeHash": "0x839df6606839f051b93cc11dde360f114d5f91ab5f865fb9eb86ccd1aef4b187"
+    "initCodeHash": "0xa16d0eb1d235b4ae8b380016a0080639c5131e86e521d63d83ada4038a05538f",
+    "sourceCodeHash": "0x2ac614fd2030769adffa5375ac7e0a47fae3d9be41d2f434c085f51694cef7cd"
   },
   "src/L2/ChainConfig.sol:ChainConfig": {
     "initCodeHash": "0xf8ce684770580e39da0d1494bfe626f627c34341bac13ec30205c2fb0377f7f8",
@@ -72,8 +72,8 @@
     "sourceCodeHash": "0x1b361d74944f0972d46ea05a0e40ebc851a54696edf19866161c8edeac7c4752"
   },
   "src/L2/L1FeeVault.sol:L1FeeVault": {
-    "initCodeHash": "0x18650c65fa6f23fefc6f0c5fff605f12be99fce0bfbcbc0644403138e4c8bb12",
-    "sourceCodeHash": "0x8876e106997cbaa64501bba7e5aa1fd8931873b8acef9f34f9d1ec2676df97d6"
+    "initCodeHash": "0xa16d0eb1d235b4ae8b380016a0080639c5131e86e521d63d83ada4038a05538f",
+    "sourceCodeHash": "0x858be989b1943709345ad74fe3b56d92dafbcd95be75d6a923d31227f5f65745"
   },
   "src/L2/L2ContractsManager.sol:L2ContractsManager": {
     "initCodeHash": "0xa512e2f9d8a4f19a99f8433bda52bc52c49265f92c4662c67316afe04395fd0f",
@@ -120,8 +120,8 @@
     "sourceCodeHash": "0x79289174e875ead5a6290df9af1951d6c0ff0dc6809601e1c7a80110ceb8e945"
   },
   "src/L2/OperatorFeeVault.sol:OperatorFeeVault": {
-    "initCodeHash": "0x021b81bc765801ab6dc46e74c6dd6816bdf41549b736d733e7412b5663821fcb",
-    "sourceCodeHash": "0xedbd3c04490cb22616e5c4d04fe1a8c2cba9d7f2c636a58690a09e249ac6f766"
+    "initCodeHash": "0xe8dcb598790f36f3f3d1f8447fabd660ed78f830b35e56dab2b254caeb93649e",
+    "sourceCodeHash": "0xe1dae5fb4e1919ae712a5d5a52e1318baa39b39cbb4cae971394d8948f2bf751"
   },
   "src/L2/OptimismMintableERC721.sol:OptimismMintableERC721": {
     "initCodeHash": "0x5931526c4c400daaad91c0087688de75288f0b0368254bfe020b9526c0b9249d",
@@ -132,8 +132,8 @@
     "sourceCodeHash": "0xc66b381d18edc905318bd3372c42b5f31fb87f2c1fcde22ca285a651e5ed39a0"
   },
   "src/L2/SequencerFeeVault.sol:SequencerFeeVault": {
-    "initCodeHash": "0xf51c910e8b09a8884aa793a9ed1cf5828f007140eb50e38c02028f51333b8e4f",
-    "sourceCodeHash": "0x5e91f103e14750fdc05bbd3c6d121547a76dfed86b94431e1cee6fe229bdbfdd"
+    "initCodeHash": "0x8e23920c1b9dc7072639e1520644698f2f8bd97309acd777c999ccde082b15e6",
+    "sourceCodeHash": "0xc89e723e628d40db7b278a2cb3a93c7822fc3429ae7fdc521e349a69074fd59f"
   },
   "src/L2/SuperchainETHBridge.sol:SuperchainETHBridge": {
     "initCodeHash": "0xdf0df0be0c04548843344be2549dd806cb3be884fb0bb9cfb990cdbdf867efc6",

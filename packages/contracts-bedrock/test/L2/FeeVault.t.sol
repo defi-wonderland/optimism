@@ -2,6 +2,7 @@
 pragma solidity 0.8.15;
 
 // Testing
+import { Vm } from "forge-std/Vm.sol";
 import { CommonTest } from "test/setup/CommonTest.sol";
 
 // Interfaces
@@ -9,8 +10,11 @@ import { IL2ProxyAdmin } from "interfaces/L2/IL2ProxyAdmin.sol";
 import { IFeeVault } from "interfaces/L2/IFeeVault.sol";
 import { IL2ToL1MessagePasser } from "interfaces/L2/IL2ToL1MessagePasser.sol";
 import { IL2ToL1MessagePasserCGT } from "interfaces/L2/IL2ToL1MessagePasserCGT.sol";
+import { IL2DevFeatureFlags } from "interfaces/L2/IL2DevFeatureFlags.sol";
 
 // Libraries
+import { Constants } from "src/libraries/Constants.sol";
+import { DevFeatures } from "src/libraries/DevFeatures.sol";
 import { Hashing } from "src/libraries/Hashing.sol";
 import { Types } from "src/libraries/Types.sol";
 import { Predeploys } from "src/libraries/Predeploys.sol";
@@ -38,6 +42,64 @@ abstract contract FeeVault_Uncategorized_Test is CommonTest {
         // Set the withdrawal network to L2
         vm.prank(IL2ProxyAdmin(Predeploys.PROXY_ADMIN).owner());
         feeVault.setWithdrawalNetwork(Types.WithdrawalNetwork.L2);
+    }
+
+    /// @notice Expects the Withdrawal events for the current state of the
+    ///         REMOVE_LEGACY_FEE_VAULT_EVENT dev feature in the L2DevFeatureFlags predeploy.
+    function _expectWithdrawalEvents(uint256 _value, address _to, Types.WithdrawalNetwork _network) internal {
+        if (!IL2DevFeatureFlags(Predeploys.L2_DEV_FEATURE_FLAGS)
+                .isDevFeatureEnabled(DevFeatures.REMOVE_LEGACY_FEE_VAULT_EVENT)) {
+            vm.expectEmit(address(feeVault));
+            emit Withdrawal(_value, _to, address(this));
+        }
+        vm.expectEmit(address(feeVault));
+        emit Withdrawal(_value, _to, address(this), _network);
+    }
+
+    /// @notice Sets the REMOVE_LEGACY_FEE_VAULT_EVENT bit in the L2DevFeatureFlags predeploy,
+    ///         keeping every other bit.
+    function _setRemoveLegacyFeeVaultEvent(bool _enabled) internal {
+        IL2DevFeatureFlags flags = IL2DevFeatureFlags(Predeploys.L2_DEV_FEATURE_FLAGS);
+        bytes32 bitmap = flags.devFeatureBitmap();
+        bitmap = _enabled
+            ? bitmap | DevFeatures.REMOVE_LEGACY_FEE_VAULT_EVENT
+            : bitmap & ~DevFeatures.REMOVE_LEGACY_FEE_VAULT_EVENT;
+        vm.prank(Constants.DEPOSITOR_ACCOUNT);
+        flags.setDevFeatureBitmap(bitmap);
+    }
+
+    /// @notice Withdraws the vault's balance to `recipient` on L2 and returns the number of
+    ///         legacy and current Withdrawal events the vault emitted.
+    function _withdrawAndCountEvents() internal returns (uint256 legacy_, uint256 current_) {
+        _setupL2Withdrawal();
+        vm.deal(address(feeVault), feeVault.minWithdrawalAmount() + 1);
+
+        vm.recordLogs();
+        feeVault.withdraw();
+        Vm.Log[] memory logs = vm.getRecordedLogs();
+        for (uint256 i; i < logs.length; i++) {
+            if (logs[i].emitter != address(feeVault)) continue;
+            if (logs[i].topics[0] == keccak256("Withdrawal(uint256,address,address)")) legacy_++;
+            if (logs[i].topics[0] == keccak256("Withdrawal(uint256,address,address,uint8)")) current_++;
+        }
+    }
+
+    /// @notice Tests that a withdrawal emits both Withdrawal events when the
+    ///         REMOVE_LEGACY_FEE_VAULT_EVENT dev feature is off.
+    function test_withdraw_legacyEventKept_succeeds() external {
+        _setRemoveLegacyFeeVaultEvent(false);
+        (uint256 legacy, uint256 current) = _withdrawAndCountEvents();
+        assertEq(legacy, 1, "legacy event");
+        assertEq(current, 1, "current event");
+    }
+
+    /// @notice Tests that a withdrawal emits only the current Withdrawal event when the
+    ///         REMOVE_LEGACY_FEE_VAULT_EVENT dev feature is on.
+    function test_withdraw_legacyEventRemoved_succeeds() external {
+        _setRemoveLegacyFeeVaultEvent(true);
+        (uint256 legacy, uint256 current) = _withdrawAndCountEvents();
+        assertEq(legacy, 0, "legacy event");
+        assertEq(current, 1, "current event");
     }
 
     /// @notice Tests that the initialize function succeeds.
@@ -111,10 +173,7 @@ abstract contract FeeVault_Uncategorized_Test is CommonTest {
         // No ether has been withdrawn yet
         assertEq(feeVault.totalProcessed(), 0);
 
-        vm.expectEmit(address(address(feeVault)));
-        emit Withdrawal(address(feeVault).balance, recipient, address(this));
-        vm.expectEmit(address(address(feeVault)));
-        emit Withdrawal(address(feeVault).balance, recipient, address(this), Types.WithdrawalNetwork.L1);
+        _expectWithdrawalEvents(address(feeVault).balance, recipient, Types.WithdrawalNetwork.L1);
 
         // The entire feeVault's balance is withdrawn
         vm.expectCall(
@@ -187,10 +246,7 @@ abstract contract FeeVault_Uncategorized_Test is CommonTest {
         // No ether has been withdrawn yet
         assertEq(feeVault.totalProcessed(), 0);
 
-        vm.expectEmit(address(address(feeVault)));
-        emit Withdrawal(address(feeVault).balance, feeVault.RECIPIENT(), address(this));
-        vm.expectEmit(address(address(feeVault)));
-        emit Withdrawal(address(feeVault).balance, feeVault.RECIPIENT(), address(this), Types.WithdrawalNetwork.L2);
+        _expectWithdrawalEvents(address(feeVault).balance, feeVault.RECIPIENT(), Types.WithdrawalNetwork.L2);
 
         // The entire feeVault's balance is withdrawn
         vm.expectCall(recipient, address(feeVault).balance, bytes(""));
