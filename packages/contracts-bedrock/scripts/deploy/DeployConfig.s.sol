@@ -57,6 +57,7 @@ contract DeployConfig is Script {
     uint256 public operatorFeeVaultWithdrawalNetwork;
     address public governanceTokenOwner;
     uint256 public l2GenesisBlockGasLimit;
+    uint256 public systemConfigMaximumGasLimit;
     uint32 public basefeeScalar;
     uint32 public blobbasefeeScalar;
     bool public enableGovernance;
@@ -165,6 +166,7 @@ contract DeployConfig is Script {
         operatorFeeVaultWithdrawalNetwork = stdJson.readUint(_json, "$.operatorFeeVaultWithdrawalNetwork");
         governanceTokenOwner = stdJson.readAddress(_json, "$.governanceTokenOwner");
         l2GenesisBlockGasLimit = stdJson.readUint(_json, "$.l2GenesisBlockGasLimit");
+        systemConfigMaximumGasLimit = _readOr(_json, "$.systemConfigMaximumGasLimit", uint256(500_000_000));
         basefeeScalar = uint32(_readOr(_json, "$.gasPriceOracleBaseFeeScalar", uint256(1368)));
         blobbasefeeScalar = uint32(_readOr(_json, "$.gasPriceOracleBlobBaseFeeScalar", uint256(810949)));
         useCustomGasToken = _readOr(_json, "$.useCustomGasToken", false);
@@ -375,6 +377,7 @@ contract DeployConfig is Script {
         operatorFeeVaultWithdrawalNetwork = 0;
         governanceTokenOwner = 0x9965507D1a55bcC2695C58ba16FB37d819B0A4dc;
         l2GenesisBlockGasLimit = 25_000_000;
+        systemConfigMaximumGasLimit = 500_000_000;
         basefeeScalar = 1368;
         blobbasefeeScalar = 810949;
         enableGovernance = true;

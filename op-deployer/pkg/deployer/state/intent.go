@@ -209,6 +209,9 @@ func (c *Intent) validateStandardValues() error {
 		if chain.GasLimit != standard.GasLimit {
 			return fmt.Errorf("%w: chainId=%s", ErrNonStandardValue, chain.ID)
 		}
+		if chain.GetMaximumGasLimit() != standard.MaximumGasLimit {
+			return fmt.Errorf("%w: chainId=%s maximumGasLimit must be unset or %d for standard chains", ErrNonStandardValue, chain.ID, standard.MaximumGasLimit)
+		}
 		if len(chain.AdditionalDisputeGames) > 0 {
 			return fmt.Errorf("%w: chainId=%s additionalDisputeGames must be nil", ErrNonStandardValue, chain.ID)
 		}

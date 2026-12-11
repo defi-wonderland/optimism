@@ -86,6 +86,13 @@ func TestValidateStandardValues(t *testing.T) {
 			ErrNonStandardValue,
 		},
 		{
+			"MaximumGasLimit",
+			func(intent *Intent) {
+				intent.Chains[0].MaximumGasLimit = 1_000_000_000
+			},
+			ErrNonStandardValue,
+		},
+		{
 			"AdditionalDisputeGames",
 			func(intent *Intent) {
 				intent.Chains[0].AdditionalDisputeGames = []AdditionalDisputeGame{

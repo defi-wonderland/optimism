@@ -97,11 +97,6 @@ contract SystemConfig is ProxyAdminOwnedBase, OwnableUpgradeable, Reinitializabl
     /// @notice Storage slot for block at which the op-node can start searching for logs from.
     bytes32 public constant START_BLOCK_SLOT = bytes32(uint256(keccak256("systemconfig.startBlock")) - 1);
 
-    /// @notice The maximum gas limit that can be set for L2 blocks. This limit is used to enforce that the blocks
-    ///         on L2 are not too large to process and prove. Over time, this value can be increased as various
-    ///         optimizations and improvements are made to the system at large.
-    uint64 internal constant MAX_GAS_LIMIT = 500_000_000;
-
     /// @notice Fixed L2 gas overhead. Ignored by op-node after Ecotone.
     /// @custom:deprecated No longer writable, and `setGasConfigEcotone` emits zero in its place.
     ///                    Retained so offchain readers of the getter keep working.
@@ -163,6 +158,13 @@ contract SystemConfig is ProxyAdminOwnedBase, OwnableUpgradeable, Reinitializabl
     ///         `ConfigUpdate` data for that update type. See `setPrivateConfig`.
     mapping(uint256 => mapping(UpdateType => bytes)) public privateConfig;
 
+    /// @notice The maximum gas limit that can be set for L2 blocks. This limit is used to enforce
+    ///         that the blocks on L2 are not too large to process and prove. Set per chain by the
+    ///         initializer and by the ProxyAdmin owner, never by the SystemConfig owner, so that
+    ///         the party that sets `gasLimit` cannot also raise its ceiling.
+    /// @custom:network-specific
+    uint64 public maximumGasLimit;
+
     /// @notice Emitted when configuration is updated.
     /// @param version    SystemConfig version.
     /// @param updateType Type of update.
@@ -184,31 +186,43 @@ contract SystemConfig is ProxyAdminOwnedBase, OwnableUpgradeable, Reinitializabl
         uint256 indexed version, uint256 indexed chainId, UpdateType indexed updateType, bytes data
     );
 
+    /// @notice Emitted when the maximum gas limit is set. This is not a `ConfigUpdate` because the
+    ///         ceiling is not part of the L2 derivation input.
+    /// @param maximumGasLimit The new maximum gas limit.
+    event MaximumGasLimitSet(uint64 maximumGasLimit);
+
     /// @notice Thrown when attempting to enable/disable a feature when already enabled/disabled,
     ///         respectively.
     error SystemConfig_InvalidFeatureState();
 
+    /// @notice Thrown when the maximum gas limit would be set below the current gas limit.
+    error SystemConfig_InvalidMaximumGasLimit();
+
     /// @notice Semantic version.
-    /// @custom:semver 4.4.0
+    /// @custom:semver 5.0.0
     function version() public pure virtual returns (string memory) {
-        return "4.4.0";
+        return "5.0.0";
     }
 
     /// @notice Constructs the SystemConfig contract.
     /// @dev    START_BLOCK_SLOT is set to type(uint256).max here so that it will be a dead value
     ///         in the singleton.
-    constructor() ReinitializableBase(3) {
+    constructor() ReinitializableBase(4) {
         Storage.setUint(START_BLOCK_SLOT, type(uint256).max);
         _disableInitializers();
     }
 
     /// @notice Initializer.
     ///         The resource config must be set before the require check.
+    ///         The maximum gas limit is set before the gas limit so that `_setGasLimit` checks the
+    ///         gas limit against the new ceiling. `_setGasLimit` therefore also rejects a ceiling
+    ///         below the gas limit.
     /// @param _owner             Initial owner of the contract.
     /// @param _basefeeScalar     Initial basefee scalar value.
     /// @param _blobbasefeeScalar Initial blobbasefee scalar value.
     /// @param _batcherHash       Initial batcher hash.
     /// @param _gasLimit          Initial gas limit.
+    /// @param _maximumGasLimit   Initial maximum gas limit.
     /// @param _unsafeBlockSigner Initial unsafe block signer address.
     /// @param _config            Initial ResourceConfig.
     /// @param _addresses         Set of L1 contract addresses. These should be the proxies.
@@ -220,6 +234,7 @@ contract SystemConfig is ProxyAdminOwnedBase, OwnableUpgradeable, Reinitializabl
         uint32 _blobbasefeeScalar,
         bytes32 _batcherHash,
         uint64 _gasLimit,
+        uint64 _maximumGasLimit,
         address _unsafeBlockSigner,
         IResourceMetering.ResourceConfig memory _config,
         SystemConfig.Addresses memory _addresses,
@@ -239,6 +254,7 @@ contract SystemConfig is ProxyAdminOwnedBase, OwnableUpgradeable, Reinitializabl
         // These are set in ascending order of their UpdateTypes.
         _setBatcherHash(_batcherHash);
         _setGasConfigEcotone({ _basefeeScalar: _basefeeScalar, _blobbasefeeScalar: _blobbasefeeScalar });
+        _setMaximumGasLimit(_maximumGasLimit);
         _setGasLimit(_gasLimit);
 
         Storage.setAddress(UNSAFE_BLOCK_SIGNER_SLOT, _unsafeBlockSigner);
@@ -269,14 +285,6 @@ contract SystemConfig is ProxyAdminOwnedBase, OwnableUpgradeable, Reinitializabl
     /// @return uint64 Minimum gas limit.
     function minimumGasLimit() public view returns (uint64) {
         return uint64(_resourceConfig.maxResourceLimit) + uint64(_resourceConfig.systemTxMaxGas);
-    }
-
-    /// @notice Returns the maximum L2 gas limit that can be safely set for the system to
-    ///         operate. This bound is used to prevent the gas limit from being set too high
-    ///         and causing the system to be unable to process and/or prove L2 blocks.
-    /// @return uint64 Maximum gas limit.
-    function maximumGasLimit() public pure returns (uint64) {
-        return MAX_GAS_LIMIT;
     }
 
     /// @notice High level getter for the unsafe block signer address.
@@ -419,11 +427,28 @@ contract SystemConfig is ProxyAdminOwnedBase, OwnableUpgradeable, Reinitializabl
     /// @param _gasLimit New gas limit.
     function _setGasLimit(uint64 _gasLimit) internal {
         require(_gasLimit >= minimumGasLimit(), "SystemConfig: gas limit too low");
-        require(_gasLimit <= maximumGasLimit(), "SystemConfig: gas limit too high");
+        require(_gasLimit <= maximumGasLimit, "SystemConfig: gas limit too high");
         gasLimit = _gasLimit;
 
         bytes memory data = abi.encode(_gasLimit);
         emit ConfigUpdate(VERSION, UpdateType.GAS_LIMIT, data);
+    }
+
+    /// @notice Updates the maximum L2 gas limit. Can only be called by the ProxyAdmin owner. The
+    ///         new ceiling may not be lower than the current gas limit, so lowering the ceiling
+    ///         below it requires the SystemConfig owner to lower the gas limit first.
+    /// @param _maximumGasLimit New maximum gas limit.
+    function setMaximumGasLimit(uint64 _maximumGasLimit) external {
+        _assertOnlyProxyAdminOwner();
+        if (_maximumGasLimit < gasLimit) revert SystemConfig_InvalidMaximumGasLimit();
+        _setMaximumGasLimit(_maximumGasLimit);
+    }
+
+    /// @notice Internal function for updating the maximum L2 gas limit.
+    /// @param _maximumGasLimit New maximum gas limit.
+    function _setMaximumGasLimit(uint64 _maximumGasLimit) internal {
+        maximumGasLimit = _maximumGasLimit;
+        emit MaximumGasLimitSet(_maximumGasLimit);
     }
 
     /// @notice Updates the EIP-1559 parameters of the chain. Can only be called by the owner.

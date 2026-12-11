@@ -38,6 +38,8 @@ library Types {
         address opcm;
         string saltMixer;
         uint64 gasLimit;
+        // Ceiling for gasLimit, stored per chain on the SystemConfig.
+        uint64 maximumGasLimit;
         // Configurable dispute game inputs
         GameType disputeGameType;
         Claim disputeAbsolutePrestate;

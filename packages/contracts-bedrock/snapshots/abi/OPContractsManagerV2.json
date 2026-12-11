@@ -145,6 +145,11 @@
             "type": "uint64"
           },
           {
+            "internalType": "uint64",
+            "name": "maximumGasLimit",
+            "type": "uint64"
+          },
+          {
             "internalType": "uint256",
             "name": "l2ChainId",
             "type": "uint256"

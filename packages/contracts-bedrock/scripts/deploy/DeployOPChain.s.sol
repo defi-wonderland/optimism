@@ -207,6 +207,7 @@ contract DeployOPChain is Script {
             basefeeScalar: _input.basefeeScalar,
             blobBasefeeScalar: _input.blobBaseFeeScalar,
             gasLimit: _input.gasLimit,
+            maximumGasLimit: _input.maximumGasLimit,
             l2ChainId: _input.l2ChainId,
             resourceConfig: _resourceConfigForGasLimit(_input.gasLimit),
             disputeGameConfigs: disputeGameConfigs,
@@ -360,6 +361,7 @@ contract DeployOPChain is Script {
         require(_i.blobBaseFeeScalar != 0, "DeployOPChainInput: blobBaseFeeScalar not set");
         require(_i.basefeeScalar != 0, "DeployOPChainInput: basefeeScalar not set");
         require(_i.gasLimit != 0, "DeployOPChainInput: gasLimit not set");
+        require(_i.maximumGasLimit >= _i.gasLimit, "DeployOPChainInput: maximumGasLimit below gasLimit");
 
         require(_i.l2ChainId != 0, "DeployOPChainInput: l2ChainId not set");
         require(_i.l2ChainId != block.chainid, "DeployOPChainInput: l2ChainId matches block.chainid");

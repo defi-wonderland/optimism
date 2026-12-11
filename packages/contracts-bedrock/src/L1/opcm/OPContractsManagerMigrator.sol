@@ -470,6 +470,7 @@ contract OPContractsManagerMigrator is OPContractsManagerUtilsCaller {
                     blobbasefeeScalar: _systemConfig.blobbasefeeScalar(),
                     batcherHash: _systemConfig.batcherHash(),
                     gasLimit: _systemConfig.gasLimit(),
+                    maximumGasLimit: _systemConfig.maximumGasLimit(),
                     unsafeBlockSigner: _systemConfig.unsafeBlockSigner(),
                     resourceConfig: _systemConfig.resourceConfig(),
                     addrs: addrs,

@@ -167,6 +167,7 @@ contract DeployOPChain_TestBase is Test, FeatureFlags {
             opcm: opcmAddr,
             saltMixer: saltMixer,
             gasLimit: gasLimit,
+            maximumGasLimit: 500_000_000,
             disputeGameType: disputeGameType,
             disputeAbsolutePrestate: disputeAbsolutePrestate,
             startingAnchorRoot: startingAnchorRoot,

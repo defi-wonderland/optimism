@@ -355,6 +355,11 @@
         "type": "uint64"
       },
       {
+        "internalType": "uint64",
+        "name": "_maximumGasLimit",
+        "type": "uint64"
+      },
+      {
         "internalType": "address",
         "name": "_unsafeBlockSigner",
         "type": "address"
@@ -574,7 +579,7 @@
         "type": "uint64"
       }
     ],
-    "stateMutability": "pure",
+    "stateMutability": "view",
     "type": "function"
   },
   {
@@ -919,6 +924,19 @@
     "inputs": [
       {
         "internalType": "uint64",
+        "name": "_maximumGasLimit",
+        "type": "uint64"
+      }
+    ],
+    "name": "setMaximumGasLimit",
+    "outputs": [],
+    "stateMutability": "nonpayable",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "uint64",
         "name": "_minBaseFee",
         "type": "uint64"
       }
@@ -1108,6 +1126,19 @@
     "anonymous": false,
     "inputs": [
       {
+        "indexed": false,
+        "internalType": "uint64",
+        "name": "maximumGasLimit",
+        "type": "uint64"
+      }
+    ],
+    "name": "MaximumGasLimitSet",
+    "type": "event"
+  },
+  {
+    "anonymous": false,
+    "inputs": [
+      {
         "indexed": true,
         "internalType": "address",
         "name": "previousOwner",
@@ -1192,6 +1223,11 @@
   {
     "inputs": [],
     "name": "SystemConfig_InvalidFeatureState",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "SystemConfig_InvalidMaximumGasLimit",
     "type": "error"
   }
 ]
