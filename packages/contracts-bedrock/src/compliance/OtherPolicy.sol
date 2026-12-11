@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.25;
 
+// Contracts
+import { Ownable } from "@openzeppelin/contracts-v5/access/Ownable.sol";
+import { Ownable2Step } from "@openzeppelin/contracts-v5/access/Ownable2Step.sol";
+
 // Libraries
 import { AddressAliasHelper } from "src/vendor/AddressAliasHelper.sol";
 import { BridgeHookTypes } from "src/libraries/BridgeHookTypes.sol";
@@ -13,13 +17,13 @@ import { IPolicy } from "interfaces/compliance/IPolicy.sol";
 import { ISemver } from "interfaces/universal/ISemver.sol";
 
 /// @title OtherPolicy
-/// @notice A ComplianceModule policy that limits deposits and withdrawal finalization to a fixed
+/// @notice A ComplianceModule policy that limits deposits and withdrawal finalization to an
 ///         allowlist. It only passes or reverts, so the module never holds an item.
 ///         The hook does not receive the Portal's caller, so allowlisted addresses finalize
 ///         withdrawals through this contract. It approves the withdrawal for the duration of its
 ///         call to the Portal, and a finalization sent straight to the Portal reverts.
-///         The allowlist is set at deployment. To change it, deploy a new policy.
-contract OtherPolicy is ISemver {
+///         The owner adds and removes addresses.
+contract OtherPolicy is Ownable2Step, ISemver {
     /// @notice Semantic version.
     /// @custom:semver 1.0.0
     string public constant version = "1.0.0";
@@ -50,10 +54,13 @@ contract OtherPolicy is ISemver {
     /// @notice Thrown when the module asks to release an item. This policy never holds one.
     error OtherPolicy_NoHeldItems();
 
-    /// @notice Thrown when the module or an allowlisted address is zero.
+    /// @notice Thrown when the module address is zero.
     error OtherPolicy_ZeroAddress();
 
-    /// @notice Emitted when an address's allowlist status is set. Only the constructor sets it.
+    /// @notice Thrown when any caller tries to renounce ownership.
+    error OtherPolicy_OwnershipNotRenounceable();
+
+    /// @notice Emitted when an address's allowlist status is set.
     /// @param account     The address.
     /// @param allowlisted Whether the address is on the allowlist.
     event AllowlistUpdated(address indexed account, bool allowlisted);
@@ -64,16 +71,13 @@ contract OtherPolicy is ISemver {
     event WithdrawalApproved(bytes32 indexed withdrawalHash, address indexed caller);
 
     /// @param _module    The module this policy serves.
-    /// @param _allowlist The addresses that can deposit and finalize withdrawals.
-    constructor(IComplianceModule _module, address[] memory _allowlist) {
+    /// @param _owner     The address that can add and remove allowlisted addresses.
+    /// @param _allowlist The initial allowlist.
+    constructor(IComplianceModule _module, address _owner, address[] memory _allowlist) Ownable(_owner) {
         if (address(_module) == address(0)) revert OtherPolicy_ZeroAddress();
 
         MODULE = _module;
-        for (uint256 i = 0; i < _allowlist.length; i++) {
-            if (_allowlist[i] == address(0)) revert OtherPolicy_ZeroAddress();
-            allowlisted[_allowlist[i]] = true;
-            emit AllowlistUpdated(_allowlist[i], true);
-        }
+        _updateAllowlist(_allowlist, true);
     }
 
     /// @notice Returns the module this policy serves.
@@ -171,6 +175,23 @@ contract OtherPolicy is ISemver {
         revert OtherPolicy_NoHeldItems();
     }
 
+    /// @notice Adds addresses to the allowlist. Only the owner can call.
+    /// @param _accounts The addresses to add.
+    function addToAllowlist(address[] calldata _accounts) external onlyOwner {
+        _updateAllowlist(_accounts, true);
+    }
+
+    /// @notice Removes addresses from the allowlist. Only the owner can call.
+    /// @param _accounts The addresses to remove.
+    function removeFromAllowlist(address[] calldata _accounts) external onlyOwner {
+        _updateAllowlist(_accounts, false);
+    }
+
+    /// @notice Prevents renunciation so the owner can always change the allowlist.
+    function renounceOwnership() public pure override {
+        revert OtherPolicy_OwnershipNotRenounceable();
+    }
+
     /// @notice Approves a withdrawal for the duration of the Portal call and finalizes it.
     /// @param _tx             Withdrawal transaction to finalize.
     /// @param _proofSubmitter Address of the proof submitter.
@@ -185,6 +206,16 @@ contract OtherPolicy is ISemver {
         // Screening clears the approval. A disabled module or a removed hook skips screening,
         // so clear it here as well.
         _setApprovedWithdrawal(bytes32(0));
+    }
+
+    /// @notice Sets the allowlist status of each address.
+    /// @param _accounts    The addresses.
+    /// @param _allowlisted Whether the addresses are on the allowlist.
+    function _updateAllowlist(address[] memory _accounts, bool _allowlisted) internal {
+        for (uint256 i = 0; i < _accounts.length; i++) {
+            allowlisted[_accounts[i]] = _allowlisted;
+            emit AllowlistUpdated(_accounts[i], _allowlisted);
+        }
     }
 
     /// @notice Reverts unless the caller is the module.

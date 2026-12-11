@@ -12,9 +12,14 @@ interface IOtherPolicy is IPolicy {
     error OtherPolicy_Unauthorized();
     error OtherPolicy_NoHeldItems();
     error OtherPolicy_ZeroAddress();
+    error OtherPolicy_OwnershipNotRenounceable();
+    error OwnableUnauthorizedAccount(address account);
+    error OwnableInvalidOwner(address owner);
 
     event AllowlistUpdated(address indexed account, bool allowlisted);
     event WithdrawalApproved(bytes32 indexed withdrawalHash, address indexed caller);
+    event OwnershipTransferStarted(address indexed previousOwner, address indexed newOwner);
+    event OwnershipTransferred(address indexed previousOwner, address indexed newOwner);
 
     function version() external view returns (string memory);
     function module() external view returns (IComplianceModule module_);
@@ -54,5 +59,14 @@ interface IOtherPolicy is IPolicy {
         override
         returns (bool);
 
-    function __constructor__(IComplianceModule _module, address[] memory _allowlist) external;
+    function addToAllowlist(address[] calldata _accounts) external;
+    function removeFromAllowlist(address[] calldata _accounts) external;
+
+    function owner() external view returns (address);
+    function pendingOwner() external view returns (address);
+    function transferOwnership(address newOwner) external; // nosemgrep
+    function acceptOwnership() external;
+    function renounceOwnership() external pure;
+
+    function __constructor__(IComplianceModule _module, address _owner, address[] memory _allowlist) external;
 }

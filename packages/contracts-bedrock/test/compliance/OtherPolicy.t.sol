@@ -89,7 +89,10 @@ contract OtherPolicy_ModulePortal_Harness {
 abstract contract OtherPolicy_TestInit is Test {
     event AllowlistUpdated(address indexed account, bool allowlisted);
     event WithdrawalApproved(bytes32 indexed withdrawalHash, address indexed caller);
+    event OwnershipTransferStarted(address indexed previousOwner, address indexed newOwner);
+    event OwnershipTransferred(address indexed previousOwner, address indexed newOwner);
 
+    address internal owner = makeAddr("owner");
     address internal allowlisted = makeAddr("allowlisted");
     address internal stranger = makeAddr("stranger");
     address internal prover = makeAddr("prover");
@@ -101,16 +104,23 @@ abstract contract OtherPolicy_TestInit is Test {
 
     function setUp() public virtual {
         harness = new OtherPolicy_ModulePortal_Harness();
-        policy = _deploy(IComplianceModule(address(harness)), _one(allowlisted));
+        policy = _deploy(IComplianceModule(address(harness)), owner, _one(allowlisted));
         harness.setPolicy(IPolicy(address(policy)));
     }
 
-    function _deploy(IComplianceModule _module, address[] memory _allowlist) internal returns (IOtherPolicy policy_) {
+    function _deploy(
+        IComplianceModule _module,
+        address _owner,
+        address[] memory _allowlist
+    )
+        internal
+        returns (IOtherPolicy policy_)
+    {
         policy_ = IOtherPolicy(
             DeployUtils.create1({
                 _name: "OtherPolicy",
                 _args: DeployUtils.encodeConstructor(
-                    abi.encodeCall(IOtherPolicy.__constructor__, (_module, _allowlist))
+                    abi.encodeCall(IOtherPolicy.__constructor__, (_module, _owner, _allowlist))
                 )
             })
         );
@@ -139,8 +149,8 @@ abstract contract OtherPolicy_TestInit is Test {
 /// @title OtherPolicy_Constructor_Test
 /// @notice Tests the constructor of the `OtherPolicy` contract.
 contract OtherPolicy_Constructor_Test is OtherPolicy_TestInit {
-    /// @notice Tests that the constructor sets the module and the allowlist, and emits an event
-    ///         per allowlisted address.
+    /// @notice Tests that the constructor sets the module, the owner and the allowlist, and emits
+    ///         an event per allowlisted address.
     function test_constructor_succeeds() external {
         address[] memory allowlist = new address[](2);
         allowlist[0] = allowlisted;
@@ -148,14 +158,17 @@ contract OtherPolicy_Constructor_Test is OtherPolicy_TestInit {
         address expected = vm.computeCreateAddress(address(this), vm.getNonce(address(this)));
 
         vm.expectEmit(expected);
+        emit OwnershipTransferred(address(0), owner);
+        vm.expectEmit(expected);
         emit AllowlistUpdated(allowlisted, true);
         vm.expectEmit(expected);
         emit AllowlistUpdated(prover, true);
 
-        IOtherPolicy deployed = _deploy(IComplianceModule(address(harness)), allowlist);
+        IOtherPolicy deployed = _deploy(IComplianceModule(address(harness)), owner, allowlist);
 
         assertEq(address(deployed), expected);
         assertEq(address(deployed.module()), address(harness));
+        assertEq(deployed.owner(), owner);
         assertTrue(deployed.allowlisted(allowlisted));
         assertTrue(deployed.allowlisted(prover));
         assertFalse(deployed.allowlisted(stranger));
@@ -164,13 +177,13 @@ contract OtherPolicy_Constructor_Test is OtherPolicy_TestInit {
     /// @notice Tests that the constructor reverts when the module is the zero address.
     function test_constructor_zeroModule_reverts() external {
         vm.expectRevert(IOtherPolicy.OtherPolicy_ZeroAddress.selector);
-        _deploy(IComplianceModule(address(0)), _one(allowlisted));
+        _deploy(IComplianceModule(address(0)), owner, _one(allowlisted));
     }
 
-    /// @notice Tests that the constructor reverts when an allowlisted address is zero.
-    function test_constructor_zeroAllowlisted_reverts() external {
-        vm.expectRevert(IOtherPolicy.OtherPolicy_ZeroAddress.selector);
-        _deploy(IComplianceModule(address(harness)), _one(address(0)));
+    /// @notice Tests that the constructor reverts when the owner is the zero address.
+    function test_constructor_zeroOwner_reverts() external {
+        vm.expectRevert(bytes.concat(IOtherPolicy.OwnableInvalidOwner.selector, abi.encode(address(0))));
+        _deploy(IComplianceModule(address(harness)), address(0), _one(allowlisted));
     }
 }
 
@@ -314,5 +327,104 @@ contract OtherPolicy_ScreenRelease_Test is OtherPolicy_TestInit {
         vm.expectRevert(IOtherPolicy.OtherPolicy_Unauthorized.selector);
         vm.prank(_caller);
         policy.screenRelease(item, _parties(), 0);
+    }
+}
+
+/// @title OtherPolicy_AddToAllowlist_Test
+/// @notice Tests the `addToAllowlist` function of the `OtherPolicy` contract.
+contract OtherPolicy_AddToAllowlist_Test is OtherPolicy_TestInit {
+    /// @notice Tests that the owner adds addresses, and that an added address can finalize.
+    function test_addToAllowlist_succeeds() external {
+        address[] memory accounts = new address[](2);
+        accounts[0] = stranger;
+        accounts[1] = prover;
+
+        vm.expectEmit(address(policy));
+        emit AllowlistUpdated(stranger, true);
+        vm.expectEmit(address(policy));
+        emit AllowlistUpdated(prover, true);
+        vm.prank(owner);
+        policy.addToAllowlist(accounts);
+
+        assertTrue(policy.allowlisted(stranger));
+        assertTrue(policy.allowlisted(prover));
+
+        vm.prank(stranger);
+        policy.finalizeWithdrawalTransaction(_withdrawal());
+        assertEq(harness.lastProofSubmitter(), stranger);
+    }
+
+    /// @notice Tests that only the owner can add addresses.
+    function testFuzz_addToAllowlist_notOwner_reverts(address _caller) external {
+        vm.assume(_caller != owner);
+
+        vm.expectRevert(bytes.concat(IOtherPolicy.OwnableUnauthorizedAccount.selector, abi.encode(_caller)));
+        vm.prank(_caller);
+        policy.addToAllowlist(_one(stranger));
+    }
+}
+
+/// @title OtherPolicy_RemoveFromAllowlist_Test
+/// @notice Tests the `removeFromAllowlist` function of the `OtherPolicy` contract.
+contract OtherPolicy_RemoveFromAllowlist_Test is OtherPolicy_TestInit {
+    /// @notice Tests that the owner removes an address, which can then no longer finalize or
+    ///         deposit.
+    function test_removeFromAllowlist_succeeds() external {
+        vm.expectEmit(address(policy));
+        emit AllowlistUpdated(allowlisted, false);
+        vm.prank(owner);
+        policy.removeFromAllowlist(_one(allowlisted));
+
+        assertFalse(policy.allowlisted(allowlisted));
+
+        vm.expectRevert(IOtherPolicy.OtherPolicy_WithdrawerNotAllowed.selector);
+        vm.prank(allowlisted);
+        policy.finalizeWithdrawalTransaction(_withdrawal());
+
+        vm.expectRevert(IOtherPolicy.OtherPolicy_DepositorNotAllowed.selector);
+        vm.prank(address(harness));
+        policy.screenDeposit(_depositItem(allowlisted, false), _parties());
+    }
+
+    /// @notice Tests that only the owner can remove addresses.
+    function testFuzz_removeFromAllowlist_notOwner_reverts(address _caller) external {
+        vm.assume(_caller != owner);
+
+        vm.expectRevert(bytes.concat(IOtherPolicy.OwnableUnauthorizedAccount.selector, abi.encode(_caller)));
+        vm.prank(_caller);
+        policy.removeFromAllowlist(_one(allowlisted));
+    }
+}
+
+/// @title OtherPolicy_RenounceOwnership_Test
+/// @notice Tests the `renounceOwnership` function of the `OtherPolicy` contract.
+contract OtherPolicy_RenounceOwnership_Test is OtherPolicy_TestInit {
+    /// @notice Tests that the owner cannot renounce ownership.
+    function test_renounceOwnership_owner_reverts() external {
+        vm.expectRevert(IOtherPolicy.OtherPolicy_OwnershipNotRenounceable.selector);
+        vm.prank(owner);
+        policy.renounceOwnership();
+    }
+}
+
+/// @title OtherPolicy_TransferOwnership_Test
+/// @notice Tests the `transferOwnership` function of the `OtherPolicy` contract.
+contract OtherPolicy_TransferOwnership_Test is OtherPolicy_TestInit {
+    /// @notice Tests that ownership moves in two steps.
+    function test_transferOwnership_succeeds() external {
+        address newOwner = makeAddr("newOwner");
+
+        vm.expectEmit(address(policy));
+        emit OwnershipTransferStarted(owner, newOwner);
+        vm.prank(owner);
+        policy.transferOwnership(newOwner);
+        assertEq(policy.pendingOwner(), newOwner);
+        assertEq(policy.owner(), owner);
+
+        vm.expectEmit(address(policy));
+        emit OwnershipTransferred(owner, newOwner);
+        vm.prank(newOwner);
+        policy.acceptOwnership();
+        assertEq(policy.owner(), newOwner);
     }
 }

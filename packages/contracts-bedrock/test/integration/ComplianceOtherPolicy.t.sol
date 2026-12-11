@@ -31,7 +31,7 @@ contract ComplianceOtherPolicy_Integration_Test is ComplianceIntegration_TestIni
             DeployUtils.create1({
                 _name: "OtherPolicy",
                 _args: DeployUtils.encodeConstructor(
-                    abi.encodeCall(IOtherPolicy.__constructor__, (module, _one(allowlisted)))
+                    abi.encodeCall(IOtherPolicy.__constructor__, (module, policyOwner, _one(allowlisted)))
                 )
             })
         );
@@ -49,6 +49,15 @@ contract ComplianceOtherPolicy_Integration_Test is ComplianceIntegration_TestIni
     function test_deposit_notAllowlisted_reverts() external {
         vm.expectRevert(IOtherPolicy.OtherPolicy_DepositorNotAllowed.selector);
         _depositETH(anyone, anyone, AMOUNT);
+    }
+
+    /// @notice A deposit from an address that the owner removed reverts.
+    function test_deposit_removedFromAllowlist_reverts() external {
+        vm.prank(policyOwner);
+        otherPolicy.removeFromAllowlist(_one(allowlisted));
+
+        vm.expectRevert(IOtherPolicy.OtherPolicy_DepositorNotAllowed.selector);
+        _depositETH(allowlisted, allowlisted, AMOUNT);
     }
 
     /// @notice A bridge deposit reverts even for an allowlisted EOA, since the Portal's caller is
