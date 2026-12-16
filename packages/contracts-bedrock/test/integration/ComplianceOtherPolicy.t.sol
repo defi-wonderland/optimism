@@ -5,6 +5,8 @@ pragma solidity 0.8.15;
 import { ComplianceIntegration_TestInit } from "test/setup/ComplianceIntegrationTestInit.sol";
 
 // Scripts
+import { ConfigureOtherPolicy } from "scripts/deploy/compliance/ConfigureOtherPolicy.s.sol";
+import { DeployComplianceModule } from "scripts/deploy/compliance/DeployComplianceModule.s.sol";
 import { DeployUtils } from "scripts/libraries/DeployUtils.sol";
 
 // Libraries
@@ -96,5 +98,29 @@ contract ComplianceOtherPolicy_Integration_Test is ComplianceIntegration_TestIni
         vm.prank(allowlisted);
         otherPolicy.finalizeWithdrawalTransactionExternalProof(wd, address(this));
         assertTrue(optimismPortal2.finalizedWithdrawals(withdrawalHash));
+    }
+
+    /// @notice A new module deployed with DeployComplianceModule and ConfigureOtherPolicy, then set
+    ///         as the Portal's hook by the OPCM upgrade, lets only the allowlisted address deposit.
+    function test_configureOtherPolicy_hookGatesDeposits_succeeds() external {
+        DeployComplianceModule.Output memory deployed = new DeployComplianceModule().run();
+        ConfigureOtherPolicy.Input memory input;
+        input.module = deployed.module;
+        input.moduleImpl = deployed.moduleImpl;
+        input.portal = optimismPortal2;
+        input.moduleAdmin = address(proxyAdmin);
+        input.moduleOwner = proxyAdmin.owner();
+        input.policyOwner = policyOwner;
+        input.allowlist = _one(allowlisted);
+        new ConfigureOtherPolicy().run(input);
+
+        _upgradeChain(address(deployed.module));
+        assertEq(address(optimismPortal2.bridgeHook()), address(deployed.module), "bridge hook");
+
+        _depositETH(allowlisted, allowlisted, AMOUNT);
+        assertEq(_publishedDepositCount(), 1);
+
+        vm.expectRevert(IOtherPolicy.OtherPolicy_DepositorNotAllowed.selector);
+        _depositETH(anyone, anyone, AMOUNT);
     }
 }
