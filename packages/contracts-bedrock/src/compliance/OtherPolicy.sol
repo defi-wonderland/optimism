@@ -175,7 +175,10 @@ contract OtherPolicy is Ownable2Step, ISemver {
         revert OtherPolicy_NoHeldItems();
     }
 
-    /// @notice Adds addresses to the allowlist. Only the owner can call.
+    /// @notice Adds addresses to the allowlist. Only the owner can call. Only list accounts that
+    ///         act for themselves, such as EOAs and Safes. A listed contract that calls for
+    ///         others, such as the L1CrossDomainMessenger or Multicall3, lets anyone deposit and
+    ///         finalize through it.
     /// @param _accounts The addresses to add.
     function addToAllowlist(address[] calldata _accounts) external onlyOwner {
         _updateAllowlist(_accounts, true);
