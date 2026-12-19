@@ -83,12 +83,9 @@ contract ComplianceRateLimitPolicy_Integration_Test is ComplianceIntegration_Tes
         input_.moduleOwner = proxyAdmin.owner();
         input_.policyOwner = policyOwner;
         input_.period = PERIOD;
-        input_.assets = new address[](2);
-        input_.assets[0] = ETH;
-        input_.assets[1] = address(L1Token);
-        input_.maxes = new uint104[](2);
-        input_.maxes[0] = MAX;
-        input_.maxes[1] = MAX;
+        input_.limits = new IRateLimitPolicy.InitialLimit[](2);
+        input_.limits[0] = IRateLimitPolicy.InitialLimit({ asset: ETH, max: MAX });
+        input_.limits[1] = IRateLimitPolicy.InitialLimit({ asset: address(L1Token), max: MAX });
     }
 
     /// @notice The deploy, configure and upgrade sequence leaves the module as the Portal's hook,

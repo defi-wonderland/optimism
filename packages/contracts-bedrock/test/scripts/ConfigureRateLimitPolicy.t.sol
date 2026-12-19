@@ -62,12 +62,9 @@ contract ConfigureRateLimitPolicy_TestInit is CommonTest {
         input_.moduleOwner = proxyAdmin.owner();
         input_.policyOwner = policyOwner;
         input_.period = PERIOD;
-        input_.assets = new address[](2);
-        input_.assets[0] = address(0);
-        input_.assets[1] = limitedToken;
-        input_.maxes = new uint104[](2);
-        input_.maxes[0] = ETH_MAX;
-        input_.maxes[1] = TOKEN_MAX;
+        input_.limits = new IRateLimitPolicy.InitialLimit[](2);
+        input_.limits[0] = IRateLimitPolicy.InitialLimit({ asset: address(0), max: ETH_MAX });
+        input_.limits[1] = IRateLimitPolicy.InitialLimit({ asset: limitedToken, max: TOKEN_MAX });
     }
 
     /// @notice Deploys the module with DeployComplianceModule and configures it.
@@ -155,14 +152,6 @@ contract ConfigureRateLimitPolicy_Run_Test is ConfigureRateLimitPolicy_TestInit 
         ConfigureRateLimitPolicy.Input memory input = _input();
         input.period = 0;
         vm.expectRevert("ConfigureRateLimitPolicy: period not set");
-        script.run(input);
-    }
-
-    /// @notice Tests that every asset needs a maximum.
-    function test_run_lengthMismatch_reverts() public {
-        ConfigureRateLimitPolicy.Input memory input = _input();
-        input.maxes = new uint104[](1);
-        vm.expectRevert("ConfigureRateLimitPolicy: assets and maxes differ in length");
         script.run(input);
     }
 

@@ -62,16 +62,14 @@ abstract contract RateLimitPolicy_TestInit is Test {
 
     function setUp() public virtual {
         harness = new RateLimitPolicy_Module_Harness();
-        (address[] memory assets, uint104[] memory maxes) = _initialLimits();
-        policy = _deploy(IComplianceModule(address(harness)), owner, PERIOD, assets, maxes);
+        policy = _deploy(IComplianceModule(address(harness)), owner, PERIOD, _initialLimits());
     }
 
     function _deploy(
         IComplianceModule _module,
         address _owner,
         uint256 _period,
-        address[] memory _assets,
-        uint104[] memory _maxes
+        IRateLimitPolicy.InitialLimit[] memory _limits
     )
         internal
         returns (IRateLimitPolicy policy_)
@@ -80,20 +78,17 @@ abstract contract RateLimitPolicy_TestInit is Test {
             DeployUtils.create1({
                 _name: "RateLimitPolicy",
                 _args: DeployUtils.encodeConstructor(
-                    abi.encodeCall(IRateLimitPolicy.__constructor__, (_module, _owner, _period, _assets, _maxes))
+                    abi.encodeCall(IRateLimitPolicy.__constructor__, (_module, _owner, _period, _limits))
                 )
             })
         );
     }
 
     /// @notice ETH and the token, each with its maximum.
-    function _initialLimits() internal view returns (address[] memory assets_, uint104[] memory maxes_) {
-        assets_ = new address[](2);
-        assets_[0] = ETH;
-        assets_[1] = l1Token;
-        maxes_ = new uint104[](2);
-        maxes_[0] = ETH_MAX;
-        maxes_[1] = TOKEN_MAX;
+    function _initialLimits() internal view returns (IRateLimitPolicy.InitialLimit[] memory limits_) {
+        limits_ = new IRateLimitPolicy.InitialLimit[](2);
+        limits_[0] = IRateLimitPolicy.InitialLimit({ asset: ETH, max: ETH_MAX });
+        limits_[1] = IRateLimitPolicy.InitialLimit({ asset: l1Token, max: TOKEN_MAX });
     }
 
     /// @notice The item the Portal builds for an ETH withdrawal.
@@ -142,7 +137,7 @@ contract RateLimitPolicy_Constructor_Test is RateLimitPolicy_TestInit {
     /// @notice Tests that the constructor sets the module, the owner and the period, and lists
     ///         the initial assets with their whole maximum available.
     function test_constructor_succeeds() external {
-        (address[] memory assets, uint104[] memory maxes) = _initialLimits();
+        IRateLimitPolicy.InitialLimit[] memory limits = _initialLimits();
         address expected = vm.computeCreateAddress(address(this), vm.getNonce(address(this)));
 
         vm.expectEmit(expected);
@@ -152,7 +147,7 @@ contract RateLimitPolicy_Constructor_Test is RateLimitPolicy_TestInit {
         vm.expectEmit(expected);
         emit LimitSet(l1Token, TOKEN_MAX);
 
-        IRateLimitPolicy deployed = _deploy(IComplianceModule(address(harness)), owner, PERIOD, assets, maxes);
+        IRateLimitPolicy deployed = _deploy(IComplianceModule(address(harness)), owner, PERIOD, limits);
 
         assertEq(address(deployed), expected);
         assertEq(deployed.module(), address(harness));
@@ -171,26 +166,19 @@ contract RateLimitPolicy_Constructor_Test is RateLimitPolicy_TestInit {
     /// @notice Tests that the constructor reverts when the module is the zero address.
     function test_constructor_zeroModule_reverts() external {
         vm.expectRevert(IRateLimitPolicy.RateLimitPolicy_ZeroAddress.selector);
-        _deploy(IComplianceModule(address(0)), owner, PERIOD, new address[](0), new uint104[](0));
+        _deploy(IComplianceModule(address(0)), owner, PERIOD, new IRateLimitPolicy.InitialLimit[](0));
     }
 
     /// @notice Tests that the constructor reverts when the owner is the zero address.
     function test_constructor_zeroOwner_reverts() external {
         vm.expectRevert(bytes.concat(IRateLimitPolicy.OwnableInvalidOwner.selector, abi.encode(address(0))));
-        _deploy(IComplianceModule(address(harness)), address(0), PERIOD, new address[](0), new uint104[](0));
+        _deploy(IComplianceModule(address(harness)), address(0), PERIOD, new IRateLimitPolicy.InitialLimit[](0));
     }
 
     /// @notice Tests that the constructor reverts when the period is zero.
     function test_constructor_zeroPeriod_reverts() external {
         vm.expectRevert(IRateLimitPolicy.RateLimitPolicy_ZeroPeriod.selector);
-        _deploy(IComplianceModule(address(harness)), owner, 0, new address[](0), new uint104[](0));
-    }
-
-    /// @notice Tests that the constructor reverts when the initial assets and maximums differ in
-    ///         length.
-    function test_constructor_lengthMismatch_reverts() external {
-        vm.expectRevert(IRateLimitPolicy.RateLimitPolicy_LengthMismatch.selector);
-        _deploy(IComplianceModule(address(harness)), owner, PERIOD, new address[](1), new uint104[](2));
+        _deploy(IComplianceModule(address(harness)), owner, 0, new IRateLimitPolicy.InitialLimit[](0));
     }
 }
 
@@ -427,7 +415,8 @@ contract RateLimitPolicy_SetLimit_Test is RateLimitPolicy_TestInit {
         assertEq(policy.available(ETH), 11 ether);
     }
 
-    /// @notice Tests that a zero maximum unlists the asset, which then has no limit.
+    /// @notice Tests that a zero maximum unlists the asset, which then has no limit, and that the
+    ///         asset starts with nothing in use when it is listed again.
     function test_setLimit_zero_succeeds() external {
         _screen(_ethItem(ETH_MAX));
 
@@ -436,9 +425,16 @@ contract RateLimitPolicy_SetLimit_Test is RateLimitPolicy_TestInit {
         vm.prank(owner);
         policy.setLimit(ETH, 0);
 
+        IRateLimitPolicy.Limit memory limit = policy.limits(ETH);
+        assertEq(limit.max, 0);
+        assertEq(limit.used, 0);
         assertEq(policy.available(ETH), type(uint256).max);
-        assertEq(policy.limits(ETH).updatedAt, 0);
         _screen(_ethItem(100 ether));
+
+        // Listed again, the asset starts with nothing in use.
+        vm.prank(owner);
+        policy.setLimit(ETH, ETH_MAX);
+        assertEq(policy.available(ETH), ETH_MAX);
     }
 
     /// @notice Tests that only the owner can set a limit.

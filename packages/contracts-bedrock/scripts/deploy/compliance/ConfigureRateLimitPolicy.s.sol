@@ -38,9 +38,8 @@ contract ConfigureRateLimitPolicy is Script {
     /// @custom:field moduleOwner Final owner of the module, who sets its policy and can disable it.
     /// @custom:field policyOwner Owner of the policy, who sets limits.
     /// @custom:field period      Time a withdrawal's amount takes to come back in full.
-    /// @custom:field assets      Assets limited from the start: L1 tokens, or address(0) for ETH.
-    ///                           Only list tokens the L1 bridge escrows.
-    /// @custom:field maxes       Maximum of each asset in `assets`, in the same order.
+    /// @custom:field limits      Limits set from the start, each an L1 token, or address(0) for
+    ///                           ETH, with its maximum. Only list tokens the L1 bridge escrows.
     struct Input {
         IComplianceModule module;
         IComplianceModule moduleImpl;
@@ -49,8 +48,7 @@ contract ConfigureRateLimitPolicy is Script {
         address moduleOwner;
         address policyOwner;
         uint256 period;
-        address[] assets;
-        uint104[] maxes;
+        IRateLimitPolicy.InitialLimit[] limits;
     }
 
     /// @notice ERC-7201 slot of OpenZeppelin v5's Initializable storage, which ComplianceModule uses.
@@ -76,7 +74,7 @@ contract ConfigureRateLimitPolicy is Script {
                 _args: DeployUtils.encodeConstructor(
                     abi.encodeCall(
                         IRateLimitPolicy.__constructor__,
-                        (_input.module, _input.policyOwner, _input.period, _input.assets, _input.maxes)
+                        (_input.module, _input.policyOwner, _input.period, _input.limits)
                     )
                 )
             })
@@ -112,9 +110,6 @@ contract ConfigureRateLimitPolicy is Script {
         require(_input.moduleOwner != address(0), "ConfigureRateLimitPolicy: moduleOwner not set");
         require(_input.policyOwner != address(0), "ConfigureRateLimitPolicy: policyOwner not set");
         require(_input.period != 0, "ConfigureRateLimitPolicy: period not set");
-        require(
-            _input.assets.length == _input.maxes.length, "ConfigureRateLimitPolicy: assets and maxes differ in length"
-        );
 
         vm.prank(address(0));
         require(
@@ -188,8 +183,11 @@ contract ConfigureRateLimitPolicy is Script {
         require(_policy.module() == address(module), "ConfigureRateLimitPolicy: policy module mismatch");
         require(_policy.owner() == _input.policyOwner, "ConfigureRateLimitPolicy: policy owner mismatch");
         require(_policy.period() == _input.period, "ConfigureRateLimitPolicy: policy period mismatch");
-        for (uint256 i; i < _input.assets.length; i++) {
-            require(_policy.limits(_input.assets[i]).max == _input.maxes[i], "ConfigureRateLimitPolicy: limit mismatch");
+        for (uint256 i; i < _input.limits.length; i++) {
+            require(
+                _policy.limits(_input.limits[i].asset).max == _input.limits[i].max,
+                "ConfigureRateLimitPolicy: limit mismatch"
+            );
         }
     }
 

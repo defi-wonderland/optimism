@@ -31,6 +31,14 @@ contract RateLimitPolicy is Ownable2Step, ISemver {
         uint48 updatedAt;
     }
 
+    /// @notice A limit to set at deployment.
+    /// @custom:field asset The L1 token, or address(0) for ETH.
+    /// @custom:field max   Most that can be withdrawn over one period. Zero leaves the asset unlisted.
+    struct InitialLimit {
+        address asset;
+        uint104 max;
+    }
+
     /// @notice Semantic version.
     /// @custom:semver 1.0.0
     string public constant version = "1.0.0";
@@ -64,9 +72,6 @@ contract RateLimitPolicy is Ownable2Step, ISemver {
     /// @notice Thrown when the period is zero.
     error RateLimitPolicy_ZeroPeriod();
 
-    /// @notice Thrown when the initial assets and maximums differ in length.
-    error RateLimitPolicy_LengthMismatch();
-
     /// @notice Thrown when any caller tries to renounce ownership.
     error RateLimitPolicy_OwnershipNotRenounceable();
 
@@ -75,30 +80,26 @@ contract RateLimitPolicy is Ownable2Step, ISemver {
     /// @param max   The new maximum. Zero unlists the asset.
     event LimitSet(address indexed asset, uint256 max);
 
-    /// @param _module The module this policy serves.
-    /// @param _owner  The address that sets limits.
-    /// @param _period Time a withdrawal's amount takes to come back in full.
-    /// @param _assets Assets listed from the start: L1 tokens, or address(0) for ETH.
-    /// @param _maxes  Maximum of each asset in `_assets`, in the same order.
+    /// @param _module        The module this policy serves.
+    /// @param _owner         The address that sets limits.
+    /// @param _period        Time a withdrawal's amount takes to come back in full.
+    /// @param _initialLimits Limits set from the start.
     constructor(
         IComplianceModule _module,
         address _owner,
         uint256 _period,
-        address[] memory _assets,
-        uint104[] memory _maxes
+        InitialLimit[] memory _initialLimits
     )
         Ownable(_owner)
     {
         if (address(_module) == address(0)) revert RateLimitPolicy_ZeroAddress();
         if (_period == 0) revert RateLimitPolicy_ZeroPeriod();
-        if (_assets.length != _maxes.length) revert RateLimitPolicy_LengthMismatch();
 
         MODULE = _module;
         PERIOD = _period;
 
-        // Nothing has been withdrawn yet, so nothing is in use.
-        for (uint256 i = 0; i < _assets.length; i++) {
-            _setLimit(_assets[i], _maxes[i], 0);
+        for (uint256 i = 0; i < _initialLimits.length; i++) {
+            _setLimit(_initialLimits[i].asset, _initialLimits[i].max);
         }
     }
 
@@ -197,7 +198,7 @@ contract RateLimitPolicy is Ownable2Step, ISemver {
     /// @param _asset The L1 token, or address(0) for ETH.
     /// @param _max   Most that can be withdrawn over one period. Zero unlists the asset.
     function setLimit(address _asset, uint104 _max) external onlyOwner {
-        _setLimit(_asset, _max, _usedNow(_limits[_asset]));
+        _setLimit(_asset, _max);
     }
 
     /// @notice Prevents renunciation so the owner can always change the limits.
@@ -205,17 +206,14 @@ contract RateLimitPolicy is Ownable2Step, ISemver {
         revert RateLimitPolicy_OwnershipNotRenounceable();
     }
 
-    /// @notice Writes an asset's limit. Zero unlists the asset.
+    /// @notice Writes an asset's limit, keeping what is in use up to the new maximum. Zero unlists
+    ///         the asset.
     /// @param _asset The L1 token, or address(0) for ETH.
     /// @param _max   Most that can be withdrawn over one period.
-    /// @param _used  Amount in use now. Capped at the new maximum.
-    function _setLimit(address _asset, uint104 _max, uint256 _used) internal {
-        if (_max == 0) {
-            delete _limits[_asset];
-        } else {
-            _limits[_asset] =
-                Limit({ max: _max, used: uint104(_used < _max ? _used : _max), updatedAt: uint48(block.timestamp) });
-        }
+    function _setLimit(address _asset, uint104 _max) internal {
+        uint256 used = _usedNow(_limits[_asset]);
+        _limits[_asset] =
+            Limit({ max: _max, used: uint104(used < _max ? used : _max), updatedAt: uint48(block.timestamp) });
         emit LimitSet(_asset, _max);
     }
 

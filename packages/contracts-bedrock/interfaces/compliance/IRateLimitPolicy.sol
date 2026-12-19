@@ -12,12 +12,16 @@ interface IRateLimitPolicy is IPolicy {
         uint48 updatedAt;
     }
 
+    struct InitialLimit {
+        address asset;
+        uint104 max;
+    }
+
     error RateLimitPolicy_LimitExceeded(address asset, uint256 amount, uint256 available);
     error RateLimitPolicy_Unauthorized();
     error RateLimitPolicy_NoHeldItems();
     error RateLimitPolicy_ZeroAddress();
     error RateLimitPolicy_ZeroPeriod();
-    error RateLimitPolicy_LengthMismatch();
     error RateLimitPolicy_OwnershipNotRenounceable();
     error OwnableUnauthorizedAccount(address account);
     error OwnableInvalidOwner(address owner);
@@ -63,8 +67,7 @@ interface IRateLimitPolicy is IPolicy {
         IComplianceModule _module,
         address _owner,
         uint256 _period,
-        address[] memory _assets,
-        uint104[] memory _maxes
+        InitialLimit[] memory _initialLimits
     )
         external;
 }

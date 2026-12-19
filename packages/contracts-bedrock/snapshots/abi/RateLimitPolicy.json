@@ -17,14 +17,21 @@
         "type": "uint256"
       },
       {
-        "internalType": "address[]",
-        "name": "_assets",
-        "type": "address[]"
-      },
-      {
-        "internalType": "uint104[]",
-        "name": "_maxes",
-        "type": "uint104[]"
+        "components": [
+          {
+            "internalType": "address",
+            "name": "asset",
+            "type": "address"
+          },
+          {
+            "internalType": "uint104",
+            "name": "max",
+            "type": "uint104"
+          }
+        ],
+        "internalType": "struct RateLimitPolicy.InitialLimit[]",
+        "name": "_initialLimits",
+        "type": "tuple[]"
       }
     ],
     "stateMutability": "nonpayable",
@@ -566,11 +573,6 @@
       }
     ],
     "name": "OwnableUnauthorizedAccount",
-    "type": "error"
-  },
-  {
-    "inputs": [],
-    "name": "RateLimitPolicy_LengthMismatch",
     "type": "error"
   },
   {
