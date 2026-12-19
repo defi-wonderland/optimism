@@ -1,0 +1,23 @@
+[
+  {
+    "bytes": "20",
+    "label": "_owner",
+    "offset": 0,
+    "slot": "0",
+    "type": "address"
+  },
+  {
+    "bytes": "20",
+    "label": "_pendingOwner",
+    "offset": 0,
+    "slot": "1",
+    "type": "address"
+  },
+  {
+    "bytes": "32",
+    "label": "_limits",
+    "offset": 0,
+    "slot": "2",
+    "type": "mapping(address => struct RateLimitPolicy.Limit)"
+  }
+]
