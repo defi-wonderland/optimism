@@ -159,6 +159,10 @@
     "initCodeHash": "0x4a237c35504e603628cfaa09e699ee060484d8f4a20405214e293c4fbb04e334",
     "sourceCodeHash": "0xa9ba9279fd22e0a5560f866b92edc5736ea21d59ed83100f656a028956b896df"
   },
+  "src/compliance/RateLimitPolicy.sol:RateLimitPolicy": {
+    "initCodeHash": "0x318a584bcb7074133c0ec61ecffc704fecdeaeeb087941827fa7e045bea2cdb7",
+    "sourceCodeHash": "0xf0dd1affd7b70d16b4ae0ca98d6cb6d91ecf081808d25332232991843d7e4c1b"
+  },
   "src/compliance/VisionPolicyV1.sol:VisionPolicyV1": {
     "initCodeHash": "0x2c2fe4f57578c22515d3fdecb973156d3c88d2217cd64e84e0122e08c97c359f",
     "sourceCodeHash": "0x8e6ae7e862bc95501e6b12dc9edfc116918590995211ebc3e3bbb1722af405db"
